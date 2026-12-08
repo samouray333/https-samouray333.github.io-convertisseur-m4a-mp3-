@@ -236,6 +236,15 @@ public class SettingsActivity extends Activity {
             public boolean get() { return Prefs.announceContent(a); }
             public void set(boolean v) { Prefs.setAnnounceContent(a, v); }
         });
+        action(Tr.t("Tester un message vocal (question, bip, « oui »)"), new Runnable() {
+            public void run() {
+                if (!ScreenReaderService.testVoiceNote())
+                    Ui.dialog(a).setTitle(Tr.t("Bouton flottant arrêté"))
+                            .setMessage(Tr.t("Le service « Lisys : bouton de lecture » n'est pas actif. Active-le dans Paramètres > Accessibilité, puis réessaie."))
+                            .setPositiveButton("OK", null).show();
+            }
+        });
+        action(Tr.t("Journal des messages reçus (dépannage)"), new Runnable() { public void run() { MainActivity.showNotifLog(a); } });
         action(Tr.t("Comment marche le bouton flottant ?"), new Runnable() { public void run() { MainActivity.bubbleHowTo(a); } });
         action(Tr.t("Rapport de la dernière lecture (dépannage)"), new Runnable() { public void run() { MainActivity.showReport(a); } });
 

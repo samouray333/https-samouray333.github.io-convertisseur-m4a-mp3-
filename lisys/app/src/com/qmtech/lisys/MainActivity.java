@@ -328,6 +328,23 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    static void showNotifLog(final Activity a) {
+        String j = a.getSharedPreferences("reglages", Context.MODE_PRIVATE).getString("journalMessages", "");
+        final String r = j.length() > 0 ? j : Tr.t("Aucun message reçu depuis l'activation du bouton flottant. Si un message est arrivé quand même, le service « Lisys : bouton de lecture » est sans doute arrêté : réactive-le dans Paramètres > Accessibilité.");
+        Ui.dialog(a)
+                .setTitle(Tr.t("Derniers messages reçus"))
+                .setMessage(r)
+                .setPositiveButton(Tr.t("Copier"), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(ClipData.newPlainText(Tr.t("Rapport Lisys"), r));
+                        Toast.makeText(a, Tr.t("Rapport copié"), Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(Tr.t("Fermer"), null)
+                .show();
+    }
+
     static void bubbleHowTo(final Activity a) {
         Ui.dialog(a)
                 .setTitle(Tr.t("Comment ça marche ?"))

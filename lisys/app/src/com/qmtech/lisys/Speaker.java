@@ -34,7 +34,9 @@ final class Speaker {
         MAIN.post(r);
     }
 
-    private static void sayInternal(Context c, String text, boolean force) {
+    private static void sayInternal(Context c, String text, boolean force) { sayInternal(c, text, force, false); }
+
+    private static void sayInternal(Context c, String text, boolean force, boolean retried) {
         if ((!force && !Prefs.voiceFeedback(c)) || ReaderService.playingNow) {
             if (onDone != null) { Runnable r = onDone; onDone = null; MAIN.post(r); }
             return;
@@ -62,7 +64,15 @@ final class Speaker {
         }
         if (!ready) { pending = text; return; }
         tts.setSpeechRate(Prefs.rate(app));
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ui" + counter);
+        int r = TextToSpeech.ERROR;
+        try { r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ui" + counter); } catch (Exception ignored) {}
+        if (r != TextToSpeech.SUCCESS && !retried) {
+            // Le moteur de voix a été arrêté par Android (mise à jour, économie d'énergie) : on le relance.
+            try { tts.shutdown(); } catch (Exception ignored) {}
+            tts = null;
+            ready = false;
+            sayInternal(c, text, true, true);
+        }
     }
 
     static void stop() {

@@ -1068,8 +1068,28 @@ public class ScreenReaderService extends AccessibilityService implements ReaderS
     private String lastAnnounceKey;
     private long lastAnnounceAt;
 
+    /** Petit journal des derniers messages reçus (dépannage, gardé seulement sur le téléphone). */
+    static void logNotif(android.content.Context c, String line) {
+        try {
+            android.content.SharedPreferences sp = c.getSharedPreferences("reglages", MODE_PRIVATE);
+            String old = sp.getString("journalMessages", "");
+            String t = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRANCE).format(new java.util.Date());
+            String all = t + " · " + line + (old.length() > 0 ? "\n\n" + old : "");
+            String[] parts = all.split("\n\n");
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length && i < 10; i++) { if (i > 0) sb.append("\n\n"); sb.append(parts[i]); }
+            sp.edit().putString("journalMessages", sb.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String cut(CharSequence s) {
+        if (s == null) return "(vide)";
+        String t = s.toString().replaceAll("\\s+", " ").trim();
+        return t.length() > 60 ? t.substring(0, 60) + "…" : t;
+    }
+
     private void onNotification(AccessibilityEvent event) {
-        if (!Prefs.announce(this) || reader == null || !reader.isTtsReady()) return;
         Parcelable data = event.getParcelableData();
         if (!(data instanceof android.app.Notification)) return;
         android.app.Notification n = (android.app.Notification) data;
@@ -1082,33 +1102,61 @@ public class ScreenReaderService extends AccessibilityService implements ReaderS
                 || (n.extras != null && n.extras.containsKey(android.app.Notification.EXTRA_MESSAGES));
         for (String m : MESSAGING_APPS) if (m.equals(pkg)) messaging = true;
         if (!messaging) return;
-        // Pas pendant un appel, ni en mode Ne pas déranger, ni pendant une lecture.
-        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
-        if (am.getMode() != android.media.AudioManager.MODE_NORMAL) return;
-        android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm.getCurrentInterruptionFilter() > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) return;
-        if (reader.isPlaying()) return;
 
+        // Contenu : titre, texte, et le dernier message de la conversation (avec sa pièce jointe éventuelle).
         CharSequence title = n.extras == null ? null : n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE);
         CharSequence text = n.extras == null ? null : n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT);
+        String attachType = null;
+        long msgTime = n.when;
+        StringBuilder all = new StringBuilder();
         if (n.extras != null) {
             Parcelable[] msgs = n.extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES);
             if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof Bundle) {
                 Bundle last = (Bundle) msgs[msgs.length - 1];
                 CharSequence t = last.getCharSequence("text");
-                if (t != null) text = t;
+                if (t != null && t.length() > 0) text = t;
                 CharSequence who = last.getCharSequence("sender");
                 if (who != null && who.length() > 0) title = who;
+                attachType = last.getString("type");
+                long tm = last.getLong("time", 0);
+                if (tm > 0) msgTime = tm;
             }
+            for (String k : new String[]{android.app.Notification.EXTRA_BIG_TEXT, android.app.Notification.EXTRA_SUMMARY_TEXT,
+                    android.app.Notification.EXTRA_SUB_TEXT, android.app.Notification.EXTRA_INFO_TEXT}) {
+                CharSequence v = n.extras.getCharSequence(k);
+                if (v != null) all.append(' ').append(v);
+            }
+            CharSequence[] lines = n.extras.getCharSequenceArray(android.app.Notification.EXTRA_TEXT_LINES);
+            if (lines != null && lines.length > 0) all.append(' ').append(lines[lines.length - 1]);
         }
-        if (title == null && text == null) return;
-        String key = pkg + "|" + title + "|" + text;
+        if (n.tickerText != null) all.append(' ').append(n.tickerText);
+        String app = appLabel(pkg);
+        boolean voice = (attachType != null && attachType.toLowerCase(java.util.Locale.ROOT).startsWith("audio"))
+                || isVoiceNote(text) || ((text == null || text.length() == 0) && isVoiceNote(all));
+        String info = (app != null ? app : pkg) + " · " + cut(title) + " : « " + cut(text) + " »"
+                + (attachType != null ? " [" + attachType + "]" : "") + (voice ? " → vocal" : "");
+
+        if (!Prefs.announce(this)) { logNotif(this, info + " · non annoncé : option « Annoncer les messages reçus » désactivée"); return; }
+        if (title == null && text == null && !voice) { logNotif(this, info + " · ignoré : message vide"); return; }
+        // Pas pendant un appel, ni en mode Ne pas déranger, ni pendant une lecture.
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        int mode = am.getMode();
+        if (mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_RINGTONE
+                || mode == android.media.AudioManager.MODE_IN_COMMUNICATION) { logNotif(this, info + " · non annoncé : appel en cours"); return; }
+        android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm.getCurrentInterruptionFilter() > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) {
+            logNotif(this, info + " · non annoncé : mode Ne pas déranger (ou Sommeil) actif"); return;
+        }
+        if (reader != null && reader.isPlaying()) { logNotif(this, info + " · non annoncé : une lecture était en cours"); return; }
+
+        // Même message déjà annoncé (Android renvoie parfois la notification) : on ne répète pas.
+        String key = pkg + "|" + title + "|" + text + "|" + msgTime;
         long now = SystemClock.uptimeMillis();
         if (key.equals(lastAnnounceKey) && now - lastAnnounceAt < 30000) return;
         lastAnnounceKey = key;
         lastAnnounceAt = now;
-        String app = appLabel(pkg);
-        if (Prefs.voiceNotes(this) && isVoiceNote(text)) {
+        if (voice && Prefs.voiceNotes(this)) {
+            logNotif(this, info + " · « Veux-tu l'écouter ? » proposé");
             offerVoiceNote(n, title, app);
             return;
         }
@@ -1120,10 +1168,21 @@ public class ScreenReaderService extends AccessibilityService implements ReaderS
             if (t.length() > 300) t = t.substring(0, 300) + "…";
             sb.append(". ").append(t);
         }
-        try {
-            reader.tts().speak(sb.toString(), TextToSpeech.QUEUE_ADD, null, "annonce");
-        } catch (Exception ignored) {
+        logNotif(this, info + " · annoncé");
+        boolean spoken = false;
+        if (reader != null && reader.isTtsReady()) {
+            try { spoken = reader.tts().speak(sb.toString(), TextToSpeech.QUEUE_ADD, null, "annonce") == TextToSpeech.SUCCESS; }
+            catch (Exception ignored) {}
         }
+        if (!spoken) Speaker.say(this, sb.toString(), null);
+    }
+
+    /** Réglages > « Tester un message vocal » : rejoue la question, le bip et l'écoute du « oui », sans vrai message. */
+    static boolean testVoiceNote() {
+        ScreenReaderService s = instance;
+        if (s == null) return false;
+        s.offerVoiceNote(null, Tr.t("Test"), null);
+        return true;
     }
 
     // ------------------------------------------------------------------ messages vocaux : « Veux-tu l'écouter ? »
@@ -1150,6 +1209,8 @@ public class ScreenReaderService extends AccessibilityService implements ReaderS
                 && android.speech.SpeechRecognizer.isRecognitionAvailable(this);
         String q = who + Tr.t(" t'a envoyé un message vocal") + (app != null ? ", " + app : "") + ". "
                 + (canListen ? Tr.t("Veux-tu l'écouter ? Réponds oui après le bip.") : Tr.t("Touche la bulle pour l'écouter."));
+        if (!canListen) logNotif(this, checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                ? "Micro non autorisé pour Lisys : la réponse « oui » est impossible" : "Reconnaissance vocale absente du téléphone");
         Speaker.say(this, q, new Runnable() {
             @Override public void run() {
                 if (!canListen) return;
@@ -1171,10 +1232,12 @@ public class ScreenReaderService extends AccessibilityService implements ReaderS
                             String c = VoiceCommands.norm(s).replace("d accord", "daccord");
                             if (VoiceCommands.has(c, "oui", "ouais", "ok", "okay", "daccord", "vas", "ecoute", "ecouter", "lis", "yes", "si")) yes = true;
                         }
+                        logNotif(ScreenReaderService.this, "Réponse entendue : « " + (l == null || l.isEmpty() ? "" : l.get(0)) + " »" + (yes ? " → lecture" : " → non"));
                         if (yes) playVoiceNote();
                         else { pendingVoice = null; Speaker.say(ScreenReaderService.this, Tr.t("D'accord, plus tard."), null); }
                     }
                     @Override public void onError(int e) {
+                        logNotif(ScreenReaderService.this, "Écoute du « oui » : " + (e == 6 || e == 7 ? "rien entendu" : e == 9 ? "micro refusé" : "erreur " + e) + ". La bulle reste possible 30 s.");
                         // Pas de réponse : la bulle reste possible 30 secondes. Micro refusé par Android : on le dit.
                         if (e == 9 /* ERROR_INSUFFICIENT_PERMISSIONS */ || e == 5 /* ERROR_CLIENT */)
                             Speaker.say(ScreenReaderService.this, Tr.t("Touche la bulle pour l'écouter."), null);
@@ -1201,7 +1264,10 @@ public class ScreenReaderService extends AccessibilityService implements ReaderS
     private void playVoiceNote() {
         final android.app.Notification n = pendingVoice;
         pendingVoice = null;
-        if (n == null || n.contentIntent == null) return;
+        if (n == null || n.contentIntent == null) {
+            Speaker.say(this, Tr.t("C'est bon : j'ai bien entendu oui. Avec un vrai message vocal, je le lance."), null);
+            return;
+        }
         android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
         if (km != null && km.isKeyguardLocked()) {
             // Écran verrouillé : on attend le déverrouillage (une minute au plus).
