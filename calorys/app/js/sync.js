@@ -35,6 +35,7 @@
     r.set('rc', S.recents || []);
     r.set('frc', S.favRecipes || []);
     r.set('pg', S.program || null);
+    r.set('psh', S.planShop || {});
     return r;
   }
   const hashes = recs => { const h = new Map(); for (const [k, v] of recs) h.set(k, JSON.stringify(v)); return h; };
@@ -133,6 +134,7 @@
     if (R.rc) S.recents = R.rc;
     if (R.frc) S.favRecipes = R.frc;
     if ('pg' in R) S.program = R.pg;
+    if (R.psh) S.planShop = R.psh;
     const m = meta(S);
     m.t = merged.t; m.tomb = merged.tomb;
     prev = hashes(explode(S));

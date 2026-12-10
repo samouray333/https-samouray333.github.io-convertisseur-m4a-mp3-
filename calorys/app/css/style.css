@@ -667,3 +667,34 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 12px 14px; borde
 .plan-weeks button.add { background: none; border: 1.5px dashed var(--line); color: var(--brand); }
 .plan-imp { margin: -4px 0 10px; } .linkish { color: var(--danger); font-weight: 600; font-size: 12px; text-decoration: underline; }
 .gf-chip { margin: -2px 0 10px; } .gf-chip.on { background: var(--brand-soft); color: var(--brand); } .gf-chip .ic { width: 15px; height: 15px; }
+
+/* Éditeur de liste de courses */
+.plan-hero div.over { background: color-mix(in srgb, var(--warn) 15%, transparent); } .plan-hero div.over b { color: var(--warn); }
+.ps-budget { height: 8px; border-radius: 99px; background: var(--card2); overflow: hidden; margin: -4px 0 8px; }
+.ps-budget i { display: block; height: 100%; background: var(--brand); border-radius: 99px; } .ps-budget i.over { background: var(--warn); }
+.ps .ps-row { display: flex; align-items: center; gap: 8px; }
+.ps .ps-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.ps .ps-row.have b { text-decoration: line-through; color: var(--muted); }
+.ps-check { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; color: var(--on-brand); }
+.ps-row.have .ps-check { background: var(--brand); border-color: var(--brand); } .ps-check .ic { width: 16px; height: 16px; }
+.ps-step { flex: none; display: flex; align-items: center; gap: 2px; background: var(--card2); border-radius: 99px; padding: 2px; }
+.ps-step button { width: 28px; height: 28px; border-radius: 50%; font-size: 18px; font-weight: 700; color: var(--brand); }
+.ps-step b { min-width: 18px; text-align: center; font-size: 14px; }
+.ps-price { flex: none; display: flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+.ps-price input { width: 58px; padding: 6px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); text-align: right; font-size: 13.5px; font-weight: 600; }
+.ps-add { display: grid; gap: 8px; margin: 12px 0; } .ps-add input, .ps-add select { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); min-width: 0; }
+.ps-add .btn { margin: 0; }
+.shop-print h3 { margin: 14px 0 4px; color: #0f9f6e; font-size: 14px; }
+.shop-print table { width: 100%; border-collapse: collapse; }
+.shop-print td { padding: 5px 4px; border-bottom: 1px solid #e1e8e4; vertical-align: top; font-size: 13px; }
+.shop-print td.box { width: 22px; font-size: 16px; line-height: 1; } .shop-print td.num { text-align: right; white-space: nowrap; }
+.shop-print tr.have td { color: #8a978f; } .shop-print small { color: #67756d; }
+.ps .ps-row .ps-step { display: inline-flex; flex-direction: row; flex-wrap: nowrap; white-space: nowrap; }
+.ps .ps-row .ps-step button { flex: none; display: grid; place-items: center; padding: 0; }
+.ps .ps-row .grow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media print {
+  .shop-print { font-size: 14px; }
+  .shop-print td { font-size: 14px; padding: 6px 4px; } .shop-print td.box { font-size: 18px; }
+  .shop-print h3 { font-size: 16px; } .shop-print .r-grid b { font-size: 16px; }
+  .shop-print tr { break-inside: avoid; }
+}

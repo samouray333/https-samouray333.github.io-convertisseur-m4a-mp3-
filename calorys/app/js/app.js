@@ -4,7 +4,7 @@
   'use strict';
   const N = window.Nutrition, C = window.Charts, P = window.Platform, E = window.Engine, CAT = window.Catalog;
   const NV = window.NUTRAVYN || { cats: [], foods: [], recipes: [] };
-  const APP_VERSION = '1.8.3';
+  const APP_VERSION = '1.8.4';
   const $ = (s, r) => (r || document).querySelector(s);
 
   /* ---------- Icônes ---------- */
@@ -105,7 +105,7 @@
         adaptive: true, exercisePct: 50, waterAuto: true, waterGoal: 2000, glass: 250, stepsGoal: 8000 },
       days: {}, weights: [], foods: [], recipes: [], off: {}, favs: [], recents: [],
       fasting: { plan: '16:8', active: null, history: [] },
-      shopping: [], favRecipes: [], program: null, measures: [], lifts: [], planWeeks: [],
+      shopping: [], favRecipes: [], program: null, measures: [], lifts: [], planWeeks: [], planShop: {},
       settings: { theme: 'auto', accent: 'emerald', vivid: true, game: true, geminiKey: '', seenBelt: 'white', seenBadges: [],
         reminders: { on: false, meals: true, breakfast: '08:00', lunch: '12:30', dinner: '19:30', water: true, weigh: false, weighAt: '07:30', fastEnd: true,
           waterMode: 'interval', waterEvery: 2, waterFrom: '08:00', waterTo: '20:00', waterTimes: '10:30, 15:00, 17:30', waterOverProgram: false, preMeal: false, voice: false, voiceMode: 'title', weekly: true },
@@ -124,6 +124,7 @@
     out.settings.scale = Object.assign(defaults().settings.scale, (s.settings || {}).scale || {});
     // Semaines importées : revérifiées comme à l'import (identifiant d'origine conservé).
     out.planWeeks = (Array.isArray(out.planWeeks) ? out.planWeeks : []).map(w => { const r = validateWeek(Object.assign({}, w, { format: 'calorys-semaine' })); return r.ok ? Object.assign(r.week, { id: String(w.id || r.week.id).replace(/[^a-z0-9]/gi, '').slice(0, 24) || r.week.id, imported: w.imported || r.week.imported }) : null; }).filter(Boolean);
+    if (!out.planShop || typeof out.planShop !== 'object' || Array.isArray(out.planShop)) out.planShop = {};
     const okDate = x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date);
     out.measures = (Array.isArray(out.measures) ? out.measures : []).filter(okDate).sort((a, b) => (a.date < b.date ? -1 : 1));
     out.lifts = (Array.isArray(out.lifts) ? out.lifts : []).filter(l => okDate(l) && l.kg > 0 && l.reps > 0).map(l => Object.assign(l, { name: String(l.name || '').slice(0, 60), id: String(l.id || '').replace(/[^a-z0-9]/gi, '') }));
@@ -2425,21 +2426,86 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
         <p class="muted small">Prix estimés (hard discount, fin 2026) : vérifie en magasin. Les portions de féculents et d'huile s'ajustent toutes seules à ton objectif ; les protéines restent fixes pour garder ton muscle.</p>`;
     }, { data: { day: todayIdx }, full: true, plan: true });
   }
+  /* ---------- Éditeur de la liste de courses d'une semaine (gardée par semaine, export PDF) ---------- */
+  /* Produits qui durent plusieurs semaines : rangés à part, « coche ce que tu as déjà ». */
+  const STAPLES = new Set(['huile', 'riz', 'pates', 'semoule', 'avoine', 'lentilles', 'pates_sg', 'polenta', 'avoine_sg', 'galettes_riz', 'poiscasses']);
+  const AISLES = ['Fruits et légumes', 'Frais', 'Surgelés', 'Épicerie'];
+  const shopKey = () => planW().id + (S.settings.glutenFree ? ':sg' : '');
+  function shopState() {
+    const all = S.planShop || (S.planShop = {});
+    return all[shopKey()] || (all[shopKey()] = { o: {}, x: [] });
+  }
+  /* Liste calculée par le plan + modifications de l'utilisateur. */
+  function shopList() {
+    const sh = planShopping(), st = shopState();
+    const rows = sh.rows.map(r => {
+      const o = st.o[r.k] || {}, packPrice = o.price != null ? o.price : r.x.eur * r.x.pack / 1000, packs = o.packs != null ? o.packs : r.packs;
+      const need = r.x.unit ? planQty(r.k, r.g) : r.k === 'lait' ? fr(Math.round(r.g / 100) / 10) + ' L' : r.g >= 1000 ? fr(Math.round(r.g / 100) / 10) + ' kg' : fr(r.g) + ' g';
+      return { k: r.k, name: r.x.n, aisle: r.x.aisle, need, packs, packPrice, total: packs * packPrice, have: !!o.have, staple: STAPLES.has(r.k), edited: o.packs != null || o.price != null };
+    });
+    const extras = st.x.map(e => ({ id: e.id, name: e.name, qty: e.qty, aisle: e.aisle, total: e.price || 0, have: !!e.have, extra: true }));
+    const buy = rows.filter(r => !r.have && r.packs > 0).reduce((a, r) => a + r.total, 0) + extras.filter(e => !e.have).reduce((a, e) => a + e.total, 0);
+    return { rows, extras, buy, used: sh.used };
+  }
+  const priceIn = v => (v == null ? '' : (Math.round(v * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   function openPlanShopping() {
-    openSheet(() => {
-      const sh = planShopping();
-      let aisle = '', h = '';
-      for (const r of sh.rows) {
-        if (r.x.aisle !== aisle) { aisle = r.x.aisle; h += `<li class="plan-aisle">${esc(aisle)}</li>`; }
-        const need = r.x.unit ? planQty(r.k, r.g) : r.k === 'lait' ? fr(Math.round(r.g / 100) / 10) + ' L' : r.g >= 1000 ? fr(Math.round(r.g / 100) / 10) + ' kg' : fr(r.g) + ' g';
-        h += `<li><div class="grow"><b>${r.packs > 1 ? r.packs + ' × ' : ''}${esc(r.x.n)}</b><span class="muted">il en faut ${need} pour la semaine</span></div><span class="kc">${eur(r.pay)}</span></li>`;
+    openSheet(s => {
+      const L = shopList(), budget = 40, over = L.buy > budget;
+      const line = r => `<li class="ps-row ${r.have ? 'have' : ''}">
+          <button class="ps-check" data-act="psHave" data-k="${esc(r.k)}" aria-label="${r.have ? 'À acheter' : 'Je l\'ai déjà'}">${r.have ? icon('check') : ''}</button>
+          <div class="grow"><b>${esc(r.name)}</b><span class="muted small">il en faut ${r.need}${r.have ? ' · déjà à la maison' : ''}</span></div>
+          <div class="ps-step"><button data-act="psPack" data-k="${esc(r.k)}" data-n="-1" aria-label="Un paquet de moins">−</button><b>${r.packs}</b><button data-act="psPack" data-k="${esc(r.k)}" data-n="1" aria-label="Un paquet de plus">+</button></div>
+          <label class="ps-price"><input inputmode="decimal" data-k="${esc(r.k)}" value="${priceIn(r.packPrice)}" aria-label="Prix d'un paquet"><span>€/u</span></label></li>`;
+      const xline = e => `<li class="ps-row ${e.have ? 'have' : ''}">
+          <button class="ps-check" data-act="psxHave" data-id="${esc(e.id)}">${e.have ? icon('check') : ''}</button>
+          <div class="grow"><b>${esc(e.name)}</b><span class="muted small">${esc(e.qty || '')}${e.qty ? ' · ' : ''}ajouté par toi</span></div>
+          <label class="ps-price"><input inputmode="decimal" data-x="${esc(e.id)}" value="${priceIn(e.total)}" aria-label="Prix"><span>€</span></label>
+          <button class="icon-btn" data-act="psxDel" data-id="${esc(e.id)}" aria-label="Supprimer">${icon('trash')}</button></li>`;
+      let h = '';
+      for (const a of AISLES) {
+        const rs = L.rows.filter(r => r.aisle === a && !r.staple), xs = L.extras.filter(e => e.aisle === a);
+        if (rs.length || xs.length) h += `<li class="plan-aisle">${a}</li>` + rs.map(line).join('') + xs.map(xline).join('');
       }
-      return sheetHead('Courses · ' + esc(planW().name), 'Pour les 7 journées de ' + esc(planW().sub || 'la semaine').toLowerCase()) + `
-        <div class="plan-hero"><div><b>${eur(sh.used)}</b><span>ce que tu manges en une semaine</span></div><div><b>${eur(sh.pay)}</b><span>à la caisse la 1re semaine</span></div></div>
-        <p class="muted small">« À la caisse » compte des paquets entiers : l'huile, le riz, les pâtes, la semoule, les lentilles et les flocons durent 3 à 4 semaines, et tu en as déjà si tu as fait une autre semaine du plan. Ensuite, il ne reste surtout que le frais à racheter : sur un mois, la moyenne tient sous 40 € par semaine.</p>
-        <ul class="entries plan-shop">${h}</ul>
-        <div class="sheet-actions"><button class="btn grow" data-act="planToShopping">${icon('cart')}Mettre dans ma liste de courses</button></div>`;
-    }, { full: true });
+      const st = L.rows.filter(r => r.staple);
+      if (st.length) h += `<li class="plan-aisle">Placard (dure plusieurs semaines) : coche ce que tu as déjà</li>` + st.map(line).join('');
+      return sheetHead('Liste de courses · ' + esc(planW().name), esc(planW().sub || '') + (S.settings.glutenFree ? ' · sans gluten' : '')) + `
+        <div class="plan-hero"><div class="${over ? 'over' : ''}"><b>${eur(L.buy)}</b><span>à payer (sans ce que tu as déjà)</span></div><div><b>${eur(L.used)}</b><span>mangé dans la semaine</span></div></div>
+        <div class="ps-budget"><i style="width:${Math.min(100, L.buy / budget * 100).toFixed(0)}%" class="${over ? 'over' : ''}"></i></div>
+        <p class="muted small">${over ? 'Au-dessus de 40 € : coche ce qui est déjà dans tes placards (huile, riz, épices…) ou réduis un paquet.' : 'Sous les 40 € de budget.'} Touche le carré quand tu as déjà un produit, − et + pour le nombre de paquets, et corrige le prix si ton magasin est différent.</p>
+        <ul class="entries plan-shop ps">${h}</ul>
+        <div class="ps-add">
+          <input id="psName" placeholder="Ajouter un article (épices, sel, éponge…)" autocomplete="off">
+          <div class="grid3"><input id="psQty" placeholder="Quantité"><input id="psPrice" inputmode="decimal" placeholder="Prix €"><select id="psAisle">${AISLES.map(a => `<option ${a === 'Épicerie' ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+          <button class="btn ghost" data-act="psxAdd">${icon('plus')}Ajouter à la liste</button>
+        </div>
+        <div class="sheet-actions"><button class="btn ghost" data-act="psReset">Réinitialiser</button><button class="btn ghost" data-act="planToShopping">${icon('cart')}Dans l'appli</button><button class="btn grow" data-act="psPdf">${icon('download')}PDF</button></div>`;
+    }, { full: true, plan: true, mount: sh => {
+      sh.el.addEventListener('change', e => {
+        const t = e.target, st = shopState(), v = num(t.value);
+        if (t.dataset.k) { const o = st.o[t.dataset.k] || (st.o[t.dataset.k] = {}); if (v >= 0 && v < 500) o.price = Math.round(v * 100) / 100; else delete o.price; save(); sh.refresh(); }
+        else if (t.dataset.x) { const x = st.x.find(e2 => e2.id === t.dataset.x); if (x) { x.price = v >= 0 && v < 500 ? Math.round(v * 100) / 100 : 0; save(); sh.refresh(); } }
+      });
+    } });
+  }
+  /* Version imprimable : cases à cocher, rayons, prix, totaux. Android l'enregistre en PDF. */
+  function shopPrintHtml() {
+    const L = shopList(), W = planW();
+    const item = (name, sub, price, have) => `<tr class="${have ? 'have' : ''}"><td class="box">${have ? '✓' : '☐'}</td><td><b>${esc(name)}</b>${sub ? `<br><small>${sub}</small>` : ''}</td><td class="num">${price}</td></tr>`;
+    let h = `<div class="report shop-print"><header><div><b>CALORYS</b><span>Liste de courses</span></div><div class="r-date">${esc(W.name)}<br><small>${esc(W.sub || '')}${S.settings.glutenFree ? ' · sans gluten' : ''}</small></div></header>
+      <div class="r-grid"><div><span>À payer</span><b>${eur(L.buy)}</b></div><div><span>Mangé dans la semaine</span><b>${eur(L.used)}</b></div><div><span>Articles</span><b>${L.rows.filter(r => !r.have && r.packs > 0).length + L.extras.filter(e => !e.have).length}</b></div><div><span>Imprimée le</span><b>${new Date().toLocaleDateString('fr-FR')}</b></div></div>`;
+    for (const a of AISLES) {
+      const rs = L.rows.filter(r => r.aisle === a && !r.staple && r.packs > 0), xs = L.extras.filter(e => e.aisle === a);
+      if (!rs.length && !xs.length) continue;
+      h += `<h3>${a}</h3><table>${rs.map(r => item((r.packs > 1 ? r.packs + ' × ' : '') + r.name, 'il en faut ' + r.need, eur(r.total), r.have)).join('')}${xs.map(e => item(e.name, e.qty ? esc(e.qty) : '', e.total ? eur(e.total) : '', e.have)).join('')}</table>`;
+    }
+    const st = L.rows.filter(r => r.staple && r.packs > 0);
+    if (st.length) h += `<h3>Placard (seulement s'il en manque)</h3><table>${st.map(r => item((r.packs > 1 ? r.packs + ' × ' : '') + r.name, 'il en faut ' + r.need + (r.have ? ' · déjà à la maison' : ''), eur(r.total), r.have)).join('')}</table>`;
+    h += `<footer>Prix estimés (hard discount), corrigés par toi dans Calorys · ✓ = déjà à la maison, non compté dans le total</footer></div>`;
+    return h;
+  }
+  function openShopPrint() {
+    openSheet(() => sheetHead('Liste de courses (PDF)', esc(planW().name)) + shopPrintHtml() + `
+      <div class="sheet-actions"><button class="btn grow" data-act="printReport" data-name="Calorys-courses-${esc(planW().name.replace(/[^\w-]+/g, '-'))}">${icon('download')}Enregistrer en PDF / imprimer</button></div>`, { full: true });
   }
 
   /* ---------- Rappels ---------- */
@@ -3270,10 +3336,10 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
         <div class="sheet-actions"><button class="btn ghost grow" data-act="editProfile">${icon('edit')}Modifier la date ou la catégorie</button></div>`);
     },
     report: () => openReport(),
-    printReport: () => {
+    printReport: el => {
       document.body.classList.add('printing');
       const done = () => setTimeout(() => document.body.classList.remove('printing'), 500);
-      if (window.CalorysNative && window.CalorysNative.printPage) { window.CalorysNative.printPage('Calorys-rapport-' + ui.date); setTimeout(() => document.body.classList.remove('printing'), 4000); }
+      if (window.CalorysNative && window.CalorysNative.printPage) { window.CalorysNative.printPage((el && el.dataset.name) || 'Calorys-rapport-' + ui.date); setTimeout(() => document.body.classList.remove('printing'), 4000); }
       else { window.print(); done(); }
     },
     rtag: el => { ui.rtag = el.dataset.tag; render(); },
@@ -3390,10 +3456,26 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     planGf: () => { S.settings.glutenFree = !S.settings.glutenFree; save(); topSheet().refresh(); toast(S.settings.glutenFree ? 'Sans gluten : pâtes, polenta, galettes de riz et avoine certifiée remplacent le blé.' : 'Mode sans gluten désactivé.'); },
     planShop: () => openPlanShopping(),
     planToShopping: () => {
-      const sh = planShopping();
-      addToShopping(sh.rows.map(r => [(r.packs > 1 ? r.packs + ' × ' : '') + r.x.n, 0]), 'Plan petit budget, ' + planW().name.toLowerCase());
-      closeSheet(topSheet()); render(); toast(sh.rows.length + ' articles ajoutés à ta liste de courses');
+      const L = shopList(), items = L.rows.filter(r => !r.have && r.packs > 0).map(r => [(r.packs > 1 ? r.packs + ' × ' : '') + r.name, 0]).concat(L.extras.filter(e => !e.have).map(e => [e.name + (e.qty ? ' (' + e.qty + ')' : ''), 0]));
+      addToShopping(items, 'Plan petit budget, ' + planW().name.toLowerCase());
+      render(); toast(items.length + ' articles ajoutés à la liste de courses de l\'appli');
     },
+    psHave: el => { const st = shopState(), o = st.o[el.dataset.k] || (st.o[el.dataset.k] = {}); o.have = !o.have; save(); topSheet().refresh(); },
+    psPack: el => {
+      const st = shopState(), k = el.dataset.k, o = st.o[k] || (st.o[k] = {}), r = shopList().rows.find(x => x.k === k);
+      o.packs = Math.max(0, Math.min(50, (r ? r.packs : 0) + Number(el.dataset.n))); save(); topSheet().refresh();
+    },
+    psxAdd: () => {
+      const s = topSheet(), name = $('#psName', s.el).value.trim().slice(0, 60);
+      if (!name) { toast('Écris le nom de l\'article.'); return; }
+      const v = num($('#psPrice', s.el).value);
+      shopState().x.push({ id: uid(), name, qty: $('#psQty', s.el).value.trim().slice(0, 30), price: v >= 0 && v < 500 ? Math.round(v * 100) / 100 : 0, aisle: AISLES.includes($('#psAisle', s.el).value) ? $('#psAisle', s.el).value : 'Épicerie' });
+      save(); s.refresh();
+    },
+    psxHave: el => { const x = shopState().x.find(e => e.id === el.dataset.id); if (x) { x.have = !x.have; save(); topSheet().refresh(); } },
+    psxDel: el => { const st = shopState(); st.x = st.x.filter(e => e.id !== el.dataset.id); save(); topSheet().refresh(); },
+    psReset: async () => { if (!(await confirmBox('Remettre la liste de « ' + planW().name + ' » comme calculée par Calorys ? Tes articles ajoutés et tes prix seront effacés.', 'Réinitialiser', true))) return; S.planShop[shopKey()] = { o: {}, x: [] }; save(); topSheet().refresh(); },
+    psPdf: () => openShopPrint(),
     serMetric: el => { (ui.ser || (ui.ser = {}))[el.dataset.s] = el.dataset.m; const y = window.scrollY, v = $('#view').scrollTop; render(); window.scrollTo(0, y); $('#view').scrollTop = v; showChips(); },
     compGo: el => { (ui.ser || (ui.ser = {})).comp = el.dataset.m; ui.tab = 'stats'; render(); setTimeout(() => { const c = $('.mexp'); if (c) c.scrollIntoView({ block: 'center' }); showChips(); }, 30); },
     measures: () => openMeasures(),
