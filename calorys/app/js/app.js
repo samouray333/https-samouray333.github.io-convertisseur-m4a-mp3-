@@ -4,7 +4,7 @@
   'use strict';
   const N = window.Nutrition, C = window.Charts, P = window.Platform, E = window.Engine, CAT = window.Catalog;
   const NV = window.NUTRAVYN || { cats: [], foods: [], recipes: [] };
-  const APP_VERSION = '1.8.5';
+  const APP_VERSION = '1.9.0';
   const $ = (s, r) => (r || document).querySelector(s);
 
   /* ---------- Icônes ---------- */
@@ -2299,7 +2299,11 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     return o;
   }
   /* Semaines : celles de Calorys puis celles importées depuis un fichier. */
-  const allWeeks = () => PLAN.weeks.map((w, i) => Object.assign({ id: 'b' + i, builtin: true }, w)).concat(S.planWeeks || []);
+  /* Une semaine importée identique à une semaine intégrée (même nom et même sous-titre) n'est pas affichée deux fois. */
+  const allWeeks = () => {
+    const b = PLAN.weeks.map((w, i) => Object.assign({ id: 'b' + i, builtin: true }, w));
+    return b.concat((S.planWeeks || []).filter(w => !b.some(x => x.name === w.name && x.sub === w.sub)));
+  };
   /* Fichier de semaine (format « calorys-semaine ») : vérifié et nettoyé avant d'entrer dans l'appli. */
   function validateWeek(o) {
     const errors = [], str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
@@ -2404,7 +2408,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
       .replace(/semoule/g, 'polenta').replace(/Semoule/g, 'Polenta')
       .replace(/2 tranches de pain/g, '3 ou 4 galettes de riz').replace(/\bpain\b/g, 'galettes de riz')
       .replace(/[Ss]auce soja( si tu en as)?/g, m => (m[0] === 'S' ? 'S' : 's') + 'auce soja sans gluten (tamari)' + (m.includes('si') ? ' si tu en as' : ''))
-      .replace(/\bpâtes\b/g, 'pâtes sans gluten').replace(/^Pâtes\b/, 'Pâtes sans gluten');
+      .replace(/\b([Pp])âtes\b(?! sans gluten)/g, '$1âtes sans gluten');
   }
   function planQty(k, g) {
     const x = planFood(k);

@@ -34,7 +34,12 @@ Pas de compte, pas de serveur, pas d'abonnement. Tout fonctionne **hors ligne**,
 
 > **Clé de signature remplacée le 10 décembre 2026** : la clé d'origine a été perdue. Depuis la 1.8.0, l'APK est signée avec une nouvelle clé (empreinte SHA-256 `F8:0F:A8:5F:…:44:ED:97`, copie privée dans le Google Drive du propriétaire). Une APK 1.7.0 ou plus ancienne ne peut pas être mise à jour par-dessus : sauvegarder ses données, désinstaller, installer la 1.8.0, restaurer. L'AAB et la version Windows de `release/` sont encore en 1.7.0.
 
-**Nouveau en 1.8.5 : coller une semaine**
+**Nouveau en 1.9.0 : 27 semaines petit budget intégrées**
+- Les semaines 4 à 27 sont dans l'appli, plus besoin de les importer : hiver, Tex-Mex, Méditerranée, Asie, batch cooking, poisson, Italie, végétarien, Maghreb, bistrot, fêtes, Inde, puis 9 semaines à thème inspirées de séries. Toutes compatibles avec le bouton « Sans gluten » (aucun boulgour, nouilles de blé, vermicelles ni chapelure ; pâtes, semoule, pain et avoine remplacés).
+- Environ 2 000 kcal et 124 à 140 g de protéines par jour en moyenne ; environ 35 à 42 € de nourriture par semaine en sans gluten (semaine poisson environ 43 €).
+- Une semaine importée identique à une semaine intégrée n'est plus affichée en double.
+
+**Coller une semaine (1.8.5)**
 - « + Ajouter » ouvre « Ajouter une semaine » : on colle directement la réponse de l'IA (plus besoin de créer un fichier sur le téléphone), ou on choisit un fichier. Le texte autour du JSON, les balises de code, les nombres entre guillemets et les ingrédients sous forme d'objets sont acceptés ; en cas d'erreur, la liste des problèmes reste affichée pour la recopier à l'IA.
 
 **Éditeur de liste de courses et PDF (1.8.4)**
