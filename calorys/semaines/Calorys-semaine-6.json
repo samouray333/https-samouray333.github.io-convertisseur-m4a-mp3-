@@ -1,0 +1,317 @@
+{
+ "format": "calorys-semaine",
+ "version": 1,
+ "name": "Semaine 6",
+ "sub": "Plats d'hiver, une marmite pour 2 jours",
+ "foods": {
+  "jambon": {
+   "n": "Dés de jambon (2 × 75 g)",
+   "k": 115,
+   "p": 20,
+   "c": 1,
+   "f": 3.5,
+   "eur": 10.7,
+   "pack": 150,
+   "unit": 75,
+   "uname": "barquette",
+   "aisle": "Frais"
+  },
+  "poiscasses": {
+   "n": "Pois cassés (500 g)",
+   "k": 330,
+   "p": 22,
+   "c": 50,
+   "f": 1.5,
+   "fi": 15,
+   "eur": 2.4,
+   "pack": 500,
+   "aisle": "Épicerie"
+  },
+  "choufleur": {
+   "n": "Chou-fleur surgelé",
+   "k": 25,
+   "p": 2,
+   "c": 3,
+   "f": 0.3,
+   "fi": 2.5,
+   "eur": 1.7,
+   "pack": 1000,
+   "aisle": "Surgelés"
+  },
+  "emmental": {
+   "n": "Emmental râpé (200 g)",
+   "k": 380,
+   "p": 27,
+   "c": 0,
+   "f": 29,
+   "eur": 8,
+   "pack": 200,
+   "aisle": "Frais"
+  },
+  "pomme": {
+   "n": "Pommes",
+   "k": 52,
+   "p": 0.3,
+   "c": 12,
+   "f": 0.2,
+   "fi": 2,
+   "eur": 2,
+   "pack": 1500,
+   "unit": 150,
+   "uname": "pomme",
+   "aisle": "Fruits et légumes"
+  }
+ },
+ "days": {
+  "P": {
+   "short": "Pois cassés",
+   "name": "Soupe pois cassés-jambon · omelette",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Soupe de pois cassés au jambon, pain",
+     "items": [
+      [
+       "poiscasses",
+       90
+      ],
+      [
+       "jambon",
+       75
+      ],
+      [
+       "carotte",
+       150
+      ],
+      [
+       "oignon",
+       50
+      ],
+      [
+       "pain",
+       60
+      ]
+     ],
+     "how": "Pois cassés, carottes et oignon avec 1 litre d'eau, 45 min (fais-en une grande marmite). Mixe, ajoute le jambon. Avec 2 tranches de pain."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, pomme, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "pomme",
+       150
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et la pomme en dés, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Omelette, pommes de terre, haricots verts",
+     "items": [
+      [
+       "oeuf",
+       220
+      ],
+      [
+       "pdt",
+       300
+      ],
+      [
+       "hv",
+       300
+      ],
+      [
+       "huile",
+       10
+      ]
+     ],
+     "how": "Pommes de terre à l'eau 20 min, haricots verts 10 min. Omelette de 4 œufs dans une cuillère d'huile."
+    }
+   ]
+  },
+  "Q": {
+   "short": "Gratin",
+   "name": "Gratin pâtes-thon · chili con carne",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Gratin de pâtes au thon et chou-fleur",
+     "items": [
+      [
+       "pates",
+       90
+      ],
+      [
+       "thon",
+       104
+      ],
+      [
+       "choufleur",
+       200
+      ],
+      [
+       "lait",
+       150
+      ],
+      [
+       "emmental",
+       20
+      ]
+     ],
+     "how": "Pâtes et chou-fleur cuits ensemble. Dans un plat : thon émietté, lait, emmental dessus. 15 min au four à 200 °C."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, banane, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "banane",
+       120
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et la banane en rondelles, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Chili con carne, riz",
+     "items": [
+      [
+       "hrouges",
+       250
+      ],
+      [
+       "steak",
+       150
+      ],
+      [
+       "tomate",
+       200
+      ],
+      [
+       "oignon",
+       50
+      ],
+      [
+       "riz",
+       50
+      ]
+     ],
+     "how": "Oignon et steak émietté, tomates, haricots rouges, cumin et paprika, 15 min. Riz à côté. Encore meilleur réchauffé le lendemain."
+    }
+   ]
+  },
+  "R": {
+   "short": "Curry",
+   "name": "Curry poulet-pois chiches · œufs-épinards",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Curry de poulet et pois chiches, riz",
+     "items": [
+      [
+       "cuisse",
+       250
+      ],
+      [
+       "poischiches",
+       265
+      ],
+      [
+       "tomate",
+       200
+      ],
+      [
+       "oignon",
+       50
+      ],
+      [
+       "riz",
+       50
+      ]
+     ],
+     "how": "Dore le poulet, ajoute oignon, tomates, pois chiches, curry, couvre 30 min. Riz à côté. Une marmite pour 2 jours."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, clémentines, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "clem",
+       140
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et 2 clémentines, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Œufs brouillés aux épinards, pain",
+     "items": [
+      [
+       "oeuf",
+       220
+      ],
+      [
+       "epinards",
+       250
+      ],
+      [
+       "pain",
+       60
+      ],
+      [
+       "huile",
+       5
+      ]
+     ],
+     "how": "Épinards 5 min à la poêle, 4 œufs battus par-dessus en remuant doucement. Avec 2 tranches de pain."
+    }
+   ]
+  }
+ },
+ "week": [
+  "P",
+  "Q",
+  "R",
+  "P",
+  "Q",
+  "R",
+  "P"
+ ]
+}

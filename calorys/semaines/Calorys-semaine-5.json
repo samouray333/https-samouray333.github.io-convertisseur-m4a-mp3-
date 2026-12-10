@@ -1,0 +1,300 @@
+{
+ "format": "calorys-semaine",
+ "version": 1,
+ "name": "Semaine 5",
+ "sub": "Maquereau, tofu, galettes",
+ "foods": {
+  "maquereau": {
+   "n": "Maquereau à la tomate (boîte 176 g)",
+   "k": 190,
+   "p": 14,
+   "c": 3,
+   "f": 13,
+   "eur": 9.5,
+   "pack": 176,
+   "unit": 176,
+   "uname": "boîte",
+   "aisle": "Épicerie"
+  },
+  "tofu": {
+   "n": "Tofu nature (400 g)",
+   "k": 130,
+   "p": 13,
+   "c": 2,
+   "f": 8,
+   "eur": 6.5,
+   "pack": 400,
+   "aisle": "Frais"
+  },
+  "choufleur": {
+   "n": "Chou-fleur surgelé",
+   "k": 25,
+   "p": 2,
+   "c": 3,
+   "f": 0.3,
+   "fi": 2.5,
+   "eur": 1.7,
+   "pack": 1000,
+   "aisle": "Surgelés"
+  },
+  "emmental": {
+   "n": "Emmental râpé (200 g)",
+   "k": 380,
+   "p": 27,
+   "c": 0,
+   "f": 29,
+   "eur": 8,
+   "pack": 200,
+   "aisle": "Frais"
+  },
+  "pomme": {
+   "n": "Pommes",
+   "k": 52,
+   "p": 0.3,
+   "c": 12,
+   "f": 0.2,
+   "fi": 2,
+   "eur": 2,
+   "pack": 1500,
+   "unit": 150,
+   "uname": "pomme",
+   "aisle": "Fruits et légumes"
+  }
+ },
+ "days": {
+  "M": {
+   "short": "Maquereau",
+   "name": "Maquereau-riz · omelette chou-fleur",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Maquereau à la tomate, riz, haricots verts",
+     "items": [
+      [
+       "maquereau",
+       176
+      ],
+      [
+       "riz",
+       70
+      ],
+      [
+       "hv",
+       250
+      ]
+     ],
+     "how": "Riz et haricots verts à l'eau, la boîte de maquereau réchauffée 2 min avec sa sauce."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, banane, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "banane",
+       120
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et la banane en rondelles, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Omelette au chou-fleur gratinée, pain",
+     "items": [
+      [
+       "oeuf",
+       220
+      ],
+      [
+       "choufleur",
+       300
+      ],
+      [
+       "emmental",
+       15
+      ],
+      [
+       "pain",
+       50
+      ]
+     ],
+     "how": "Chou-fleur à l'eau 8 min, puis à la poêle. Verse 4 œufs battus, parsème d'emmental, couvre 6 min. Avec 2 tranches de pain."
+    }
+   ]
+  },
+  "N": {
+   "short": "Tofu",
+   "name": "Tofu sauté · steak-semoule",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Tofu sauté aux légumes, riz",
+     "items": [
+      [
+       "tofu",
+       200
+      ],
+      [
+       "poelee",
+       300
+      ],
+      [
+       "riz",
+       80
+      ],
+      [
+       "huile",
+       10
+      ]
+     ],
+     "how": "Tofu en dés doré 8 min dans l'huile, ajoute la poêlée de légumes, sauce soja, ail. Riz à côté."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, pomme, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "pomme",
+       150
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et la pomme en dés, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Steak haché, semoule, carottes",
+     "items": [
+      [
+       "steak",
+       150
+      ],
+      [
+       "semoule",
+       60
+      ],
+      [
+       "carotte",
+       200
+      ],
+      [
+       "huile",
+       5
+      ]
+     ],
+     "how": "Steak à la poêle. Semoule : autant d'eau bouillante que de semoule, 5 min. Carottes à l'eau 15 min."
+    }
+   ]
+  },
+  "O": {
+   "short": "Galettes",
+   "name": "Galettes de lentilles · poulet-patates",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Galettes de lentilles, sauce fromage blanc",
+     "items": [
+      [
+       "lentilles",
+       90
+      ],
+      [
+       "oeuf",
+       55
+      ],
+      [
+       "avoine",
+       20
+      ],
+      [
+       "carotte",
+       100
+      ],
+      [
+       "huile",
+       10
+      ],
+      [
+       "fblanc",
+       100
+      ]
+     ],
+     "how": "Lentilles cuites écrasées avec l'œuf, les flocons, les carottes râpées, cumin. Forme 4 galettes, 4 min par face à la poêle. Sauce : fromage blanc, ail, herbes."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, clémentines, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "clem",
+       140
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et 2 clémentines, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Poulet au four, pommes de terre, chou-fleur",
+     "items": [
+      [
+       "cuisse",
+       300
+      ],
+      [
+       "pdt",
+       300
+      ],
+      [
+       "choufleur",
+       250
+      ]
+     ],
+     "how": "Hauts de cuisse et pommes de terre en quartiers sur la même plaque, 40 min à 200 °C. Chou-fleur à l'eau 8 min."
+    }
+   ]
+  }
+ },
+ "week": [
+  "M",
+  "N",
+  "O",
+  "M",
+  "N",
+  "O",
+  "M"
+ ]
+}

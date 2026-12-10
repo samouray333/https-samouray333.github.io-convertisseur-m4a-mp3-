@@ -1,0 +1,314 @@
+{
+ "format": "calorys-semaine",
+ "version": 1,
+ "name": "Semaine 4",
+ "sub": "Jambon, poulet, colin",
+ "foods": {
+  "jambon": {
+   "n": "Dés de jambon (2 × 75 g)",
+   "k": 115,
+   "p": 20,
+   "c": 1,
+   "f": 3.5,
+   "eur": 10.7,
+   "pack": 150,
+   "unit": 75,
+   "uname": "barquette",
+   "aisle": "Frais"
+  },
+  "emmental": {
+   "n": "Emmental râpé (200 g)",
+   "k": 380,
+   "p": 27,
+   "c": 0,
+   "f": 29,
+   "eur": 8,
+   "pack": 200,
+   "aisle": "Frais"
+  },
+  "poivrons": {
+   "n": "Poivrons en lanières surgelés",
+   "k": 25,
+   "p": 1,
+   "c": 4,
+   "f": 0.3,
+   "fi": 2,
+   "eur": 2.2,
+   "pack": 1000,
+   "aisle": "Surgelés"
+  },
+  "pomme": {
+   "n": "Pommes",
+   "k": 52,
+   "p": 0.3,
+   "c": 12,
+   "f": 0.2,
+   "fi": 2,
+   "eur": 2,
+   "pack": 1500,
+   "unit": 150,
+   "uname": "pomme",
+   "aisle": "Fruits et légumes"
+  }
+ },
+ "days": {
+  "J": {
+   "short": "Cantonais",
+   "name": "Riz cantonais · hachis parmentier",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Riz cantonais (jambon, œufs, petits pois)",
+     "items": [
+      [
+       "riz",
+       80
+      ],
+      [
+       "jambon",
+       75
+      ],
+      [
+       "oeuf",
+       110
+      ],
+      [
+       "ppois",
+       150
+      ],
+      [
+       "huile",
+       10
+      ]
+     ],
+     "how": "Riz cuit (la veille, c'est mieux). Petits pois à l'eau 5 min. À la poêle : riz, jambon, petits pois, puis 2 œufs battus en remuant. Sauce soja si tu en as."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, pomme, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "pomme",
+       150
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et la pomme en dés, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Hachis parmentier, haricots verts",
+     "items": [
+      [
+       "steak",
+       150
+      ],
+      [
+       "pdt",
+       350
+      ],
+      [
+       "lait",
+       60
+      ],
+      [
+       "emmental",
+       20
+      ],
+      [
+       "hv",
+       200
+      ]
+     ],
+     "how": "Purée (pommes de terre écrasées + lait). Steak émietté revenu avec un oignon si tu en as. Viande au fond, purée dessus, emmental, 15 min au four à 200 °C."
+    }
+   ]
+  },
+  "K": {
+   "short": "Basquaise",
+   "name": "Poulet basquaise · tortilla",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Poulet basquaise, riz",
+     "items": [
+      [
+       "cuisse",
+       300
+      ],
+      [
+       "tomate",
+       200
+      ],
+      [
+       "poivrons",
+       200
+      ],
+      [
+       "oignon",
+       50
+      ],
+      [
+       "riz",
+       70
+      ],
+      [
+       "huile",
+       5
+      ]
+     ],
+     "how": "Dore les hauts de cuisse 10 min, ajoute oignon, poivrons, tomates, paprika, couvre 30 min à feu doux. Riz à côté. Cuis-en pour 2 jours."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, banane, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "banane",
+       120
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et la banane en rondelles, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Tortilla (omelette aux pommes de terre), carottes râpées",
+     "items": [
+      [
+       "oeuf",
+       220
+      ],
+      [
+       "pdt",
+       250
+      ],
+      [
+       "oignon",
+       50
+      ],
+      [
+       "huile",
+       10
+      ],
+      [
+       "carotte",
+       150
+      ]
+     ],
+     "how": "Pommes de terre en fines rondelles et oignon à la poêle 15 min. Verse 4 œufs battus, couvre 8 min à feu doux. Carottes râpées à côté."
+    }
+   ]
+  },
+  "L": {
+   "short": "Carbo",
+   "name": "Carbonara légère · colin-semoule",
+   "meals": [
+    {
+     "meal": "lunch",
+     "name": "Pâtes carbonara légère",
+     "items": [
+      [
+       "pates",
+       100
+      ],
+      [
+       "jambon",
+       75
+      ],
+      [
+       "oeuf",
+       55
+      ],
+      [
+       "fblanc",
+       100
+      ],
+      [
+       "emmental",
+       15
+      ]
+     ],
+     "how": "Mélange œuf, fromage blanc, emmental et poivre. Égoutte les pâtes, ajoute le jambon puis la sauce hors du feu en remuant."
+    },
+    {
+     "meal": "snack",
+     "name": "Fromage blanc, avoine, clémentines, lait",
+     "items": [
+      [
+       "fblanc",
+       400
+      ],
+      [
+       "avoine",
+       40
+      ],
+      [
+       "clem",
+       140
+      ],
+      [
+       "lait",
+       300
+      ]
+     ],
+     "how": "Fromage blanc avec les flocons et 2 clémentines, un grand verre de lait à côté."
+    },
+    {
+     "meal": "dinner",
+     "name": "Colin, semoule et carottes",
+     "items": [
+      [
+       "colin",
+       200
+      ],
+      [
+       "semoule",
+       70
+      ],
+      [
+       "carotte",
+       200
+      ],
+      [
+       "huile",
+       10
+      ]
+     ],
+     "how": "Colin encore surgelé à la poêle couverte 12 min. Semoule : autant d'eau bouillante que de semoule, 5 min. Carottes en rondelles à l'eau 15 min."
+    }
+   ]
+  }
+ },
+ "week": [
+  "J",
+  "K",
+  "L",
+  "J",
+  "K",
+  "L",
+  "J"
+ ]
+}

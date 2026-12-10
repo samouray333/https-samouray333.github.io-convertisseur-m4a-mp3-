@@ -4,7 +4,7 @@
   'use strict';
   const N = window.Nutrition, C = window.Charts, P = window.Platform, E = window.Engine, CAT = window.Catalog;
   const NV = window.NUTRAVYN || { cats: [], foods: [], recipes: [] };
-  const APP_VERSION = '1.8.1';
+  const APP_VERSION = '1.8.2';
   const $ = (s, r) => (r || document).querySelector(s);
 
   /* ---------- Icônes ---------- */
@@ -105,7 +105,7 @@
         adaptive: true, exercisePct: 50, waterAuto: true, waterGoal: 2000, glass: 250, stepsGoal: 8000 },
       days: {}, weights: [], foods: [], recipes: [], off: {}, favs: [], recents: [],
       fasting: { plan: '16:8', active: null, history: [] },
-      shopping: [], favRecipes: [], program: null, measures: [], lifts: [],
+      shopping: [], favRecipes: [], program: null, measures: [], lifts: [], planWeeks: [],
       settings: { theme: 'auto', accent: 'emerald', vivid: true, game: true, geminiKey: '', seenBelt: 'white', seenBadges: [],
         reminders: { on: false, meals: true, breakfast: '08:00', lunch: '12:30', dinner: '19:30', water: true, weigh: false, weighAt: '07:30', fastEnd: true,
           waterMode: 'interval', waterEvery: 2, waterFrom: '08:00', waterTo: '20:00', waterTimes: '10:30, 15:00, 17:30', waterOverProgram: false, preMeal: false, voice: false, voiceMode: 'title', weekly: true },
@@ -122,6 +122,8 @@
     out.settings = Object.assign(defaults().settings, s.settings || {});
     out.settings.reminders = Object.assign(defaults().settings.reminders, (s.settings || {}).reminders || {});
     out.settings.scale = Object.assign(defaults().settings.scale, (s.settings || {}).scale || {});
+    // Semaines importées : revérifiées comme à l'import (identifiant d'origine conservé).
+    out.planWeeks = (Array.isArray(out.planWeeks) ? out.planWeeks : []).map(w => { const r = validateWeek(Object.assign({}, w, { format: 'calorys-semaine' })); return r.ok ? Object.assign(r.week, { id: String(w.id || r.week.id).replace(/[^a-z0-9]/gi, '').slice(0, 24) || r.week.id, imported: w.imported || r.week.imported }) : null; }).filter(Boolean);
     const okDate = x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date);
     out.measures = (Array.isArray(out.measures) ? out.measures : []).filter(okDate).sort((a, b) => (a.date < b.date ? -1 : 1));
     out.lifts = (Array.isArray(out.lifts) ? out.lifts : []).filter(l => okDate(l) && l.kg > 0 && l.reps > 0).map(l => Object.assign(l, { name: String(l.name || '').slice(0, 60), id: String(l.id || '').replace(/[^a-z0-9]/gi, '') }));
@@ -355,7 +357,7 @@
     if (t === 'r:') { const r = S.recipes.find(x => x.id === id); return r ? recipeFood(r) : null; }
     if (t === 'n:') return BASE.get(key) || null;
     if (key.startsWith('nr:')) { const r = NV_RECIPES.get(+key.slice(3)); return r ? nvRecipeFood(r) : null; }
-    if (key.startsWith('pl:')) return PLAN_FOODS.get(key) || null;
+    if (key.startsWith('pl:')) return planFoodObj(key.slice(3)) || null;
     return tempFoods.get(key) || null;
   }
   function extraFoods() {
@@ -2271,31 +2273,99 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   /* ---------- Semaine type petit budget (journées toutes prêtes et liste de courses) ---------- */
   const PLAN = window.CALORYS_PLAN || { foods: {}, weeks: [{ name: '', days: {}, week: [] }], tips: [] };
   /* Semaine choisie (1, 2 ou 3), mémorisée dans les réglages. */
-  const planW = () => PLAN.weeks[Math.min(PLAN.weeks.length - 1, Math.max(0, S.settings.planWeek || 0))];
-  const PLAN_FOODS = new Map(Object.entries(PLAN.foods).map(([id, x]) => {
-    const per100 = {}; for (const k of N.NKEYS) per100[k] = null;
+  function planW() {
+    const all = allWeeks();
+    return all.find(w => w.id === S.settings.planWeekId) || all[Math.min(all.length - 1, Math.max(0, S.settings.planWeek || 0))] || all[0];
+  }
+  /* Ingrédient du plan : ceux de Calorys, ou ceux apportés par un fichier de semaine importé. */
+  function planFood(k, W) {
+    W = W || planW();
+    if (W && W.foods && W.foods[k]) return W.foods[k];
+    if (PLAN.foods[k]) return PLAN.foods[k];
+    for (const w of S.planWeeks || []) if (w.foods && w.foods[k]) return w.foods[k];
+    return null;
+  }
+  const planFoodMemo = new Map();
+  function planFoodObj(k, W) {
+    const x = planFood(k, W);
+    if (!x) return null;
+    const memo = planFoodMemo.get(x);
+    if (memo) return memo;
+    const per100 = {}; for (const n of N.NKEYS) per100[n] = null;
     Object.assign(per100, { e: x.k, p: x.p, c: x.c, f: x.f, fi: x.fi == null ? null : x.fi });
-    return ['pl:' + id, { key: 'pl:' + id, name: x.n.replace(/ \(.*\)$/, ''), brand: 'Plan petit budget', per100, src: 'plan',
-      portions: x.unit ? [{ l: x.uname, g: x.unit }] : [] }];
-  }));
+    const o = { key: 'pl:' + k, name: x.n.replace(/ \(.*\)$/, ''), brand: 'Plan petit budget', per100, src: 'plan', portions: x.unit ? [{ l: x.uname, g: x.unit }] : [] };
+    planFoodMemo.set(x, o);
+    return o;
+  }
+  /* Semaines : celles de Calorys puis celles importées depuis un fichier. */
+  const allWeeks = () => PLAN.weeks.map((w, i) => Object.assign({ id: 'b' + i, builtin: true }, w)).concat(S.planWeeks || []);
+  /* Fichier de semaine (format « calorys-semaine ») : vérifié et nettoyé avant d'entrer dans l'appli. */
+  function validateWeek(o) {
+    const errors = [], str = (v, n) => String(v == null ? '' : v).trim().slice(0, n), numOk = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+    if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return { ok: false, errors: ['Fichier illisible (JSON invalide).'] }; } }
+    if (!o || o.format !== 'calorys-semaine') return { ok: false, errors: ['Ce fichier n\'est pas une semaine Calorys.'] };
+    const W = { id: 'w' + uid(), name: str(o.name, 40) || 'Ma semaine', sub: str(o.sub, 60), foods: {}, days: {}, week: [], imported: today() };
+    const ID = /^[A-Za-z][A-Za-z0-9_]{0,23}$/;
+    for (const [id, x] of Object.entries(o.foods || {}).slice(0, 60)) {
+      if (!ID.test(id) || !x || typeof x !== 'object') { errors.push('Ingrédient « ' + str(id, 20) + ' » ignoré (identifiant invalide).'); continue; }
+      if (!str(x.n, 80) || !numOk(x.k, 0, 950) || !numOk(x.p, 0, 100) || !numOk(x.c, 0, 100) || !numOk(x.f, 0, 100) || !numOk(x.eur, 0, 200) || !numOk(x.pack, 1, 20000)) { errors.push('Ingrédient « ' + str(id, 20) + ' » incomplet (n, k, p, c, f, eur, pack).'); continue; }
+      const c = { n: str(x.n, 80), k: x.k, p: x.p, c: x.c, f: x.f, eur: x.eur, pack: x.pack, aisle: ['Fruits et légumes', 'Frais', 'Surgelés', 'Épicerie'].includes(x.aisle) ? x.aisle : 'Épicerie' };
+      if (numOk(x.fi, 0, 100)) c.fi = x.fi;
+      if (numOk(x.unit, 1, 5000) && str(x.uname, 20)) { c.unit = x.unit; c.uname = str(x.uname, 20); }
+      if (x.scale === true) c.scale = true;
+      W.foods[id] = c;
+    }
+    const known = k => W.foods[k] || PLAN.foods[k];
+    const MEAL_IDS = MEALS.map(m => m.id);
+    for (const [id, d] of Object.entries(o.days || {}).slice(0, 7)) {
+      if (!ID.test(id) || !d || !Array.isArray(d.meals)) { errors.push('Journée « ' + str(id, 12) + ' » ignorée.'); continue; }
+      const meals = [];
+      for (const m of d.meals.slice(0, 6)) {
+        if (!m || !MEAL_IDS.includes(m.meal)) { errors.push('Repas sans « meal » valide (breakfast, lunch, dinner ou snack) dans « ' + id + ' ».'); continue; }
+        const items = (Array.isArray(m.items) ? m.items : []).slice(0, 20).filter(it => {
+          const ok = Array.isArray(it) && known(it[0]) && numOk(it[1], 1, 3000);
+          if (!ok) errors.push('Ingrédient inconnu ou quantité invalide dans « ' + str(m.name, 40) + ' » : ' + str(JSON.stringify(it), 40));
+          return ok;
+        }).map(it => [it[0], Math.round(it[1])]);
+        if (items.length) meals.push({ meal: m.meal, name: str(m.name, 80) || mealLabel(m.meal), how: str(m.how, 500), items });
+      }
+      if (meals.length) W.days[id] = { short: str(d.short, 14) || id, name: str(d.name, 80) || id, meals };
+    }
+    const ids = Object.keys(W.days);
+    if (!ids.length) return { ok: false, errors: errors.concat(['Aucune journée valide dans le fichier.']) };
+    const wk = Array.isArray(o.week) ? o.week : [];
+    for (let i = 0; i < 7; i++) W.week.push(W.days[wk[i]] ? wk[i] : ids[i % ids.length]);
+    return { ok: true, week: W, errors };
+  }
+  async function importWeek(data) {
+    const r = validateWeek(data);
+    if (!r.ok) { toast('Semaine refusée : ' + r.errors.slice(0, 2).join(' ')); return; }
+    const W = r.week, same = (S.planWeeks || []).find(w => w.name === W.name);
+    if (same && !(await confirmBox('Tu as déjà une semaine « ' + W.name + ' ». La remplacer ?', 'Remplacer'))) return;
+    S.planWeeks = (S.planWeeks || []).filter(w => w !== same).concat([W]);
+    S.settings.planWeekId = W.id; save(); render();
+    for (const sh of sheets.slice()) if (sh.opts.plan) closeSheet(sh);
+    openPlan();
+    toast('« ' + W.name + ' » ajoutée' + (r.errors.length ? ' (' + r.errors.length + ' élément(s) ignoré(s))' : ''));
+  }
   /* Journée du plan ajustée à l'objectif : seules les portions de féculents et d'huile bougent, les protéines restent fixes. */
   function planDay(id) {
     const d = planW().days[id], target = goals().kcal;
-    const kc = ([k, g]) => PLAN.foods[k].k * g / 100;
+    const kc = ([k, g]) => planFood(k).k * g / 100;
     const all = d.meals.flatMap(m => m.items), k0 = all.reduce((a, x) => a + kc(x), 0);
-    const ks = all.filter(([k]) => PLAN.foods[k].scale).reduce((a, x) => a + kc(x), 0);
+    const ks = all.filter(([k]) => planFood(k).scale).reduce((a, x) => a + kc(x), 0);
     const f = ks ? Math.max(0.5, Math.min(1.8, (target - (k0 - ks)) / ks)) : 1;
     const round = (k, g) => (k === 'huile' ? Math.max(3, Math.round(g)) : Math.max(5, Math.round(g / 5) * 5));
     const meals = d.meals.map(m => {
-      const items = m.items.map(([k, g]) => [k, PLAN.foods[k].scale ? round(k, g * f) : g]);
-      const n = N.sumNutrients(items.map(([k, g]) => N.forGrams(PLAN_FOODS.get('pl:' + k).per100, g)));
-      return Object.assign({}, m, { items, n, eur: items.reduce((a, [k, g]) => a + PLAN.foods[k].eur * g / 1000, 0) });
+      const items = m.items.map(([k, g]) => [k, planFood(k).scale ? round(k, g * f) : g]);
+      const n = N.sumNutrients(items.map(([k, g]) => N.forGrams(planFoodObj(k).per100, g)));
+      return Object.assign({}, m, { items, n, eur: items.reduce((a, [k, g]) => a + planFood(k).eur * g / 1000, 0) });
     });
     const n = N.sumNutrients(meals.map(m => m.n));
     return { id, name: d.name, meals, n, eur: meals.reduce((a, m) => a + m.eur, 0) };
   }
   function planQty(k, g) {
-    const x = PLAN.foods[k];
+    const x = planFood(k);
     if (x.unit) {
       const u = Math.round(g / x.unit * 2) / 2;
       if (u === Math.round(u) && Math.abs(u * x.unit - g) <= x.unit * 0.15) return u + ' ' + x.uname + (u >= 2 ? 's' : '');
@@ -2308,7 +2378,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     const need = new Map();
     for (const id of planW().week) for (const m of planDay(id).meals) for (const [k, g] of m.items) need.set(k, (need.get(k) || 0) + g);
     const rows = [...need.entries()].map(([k, g]) => {
-      const x = PLAN.foods[k], packs = Math.ceil(g / x.pack - 1e-9);
+      const x = planFood(k), packs = Math.ceil(g / x.pack - 1e-9);
       return { k, x, g, packs, used: x.eur * g / 1000, pay: packs * x.eur * x.pack / 1000 };
     });
     const order = ['Fruits et légumes', 'Frais', 'Surgelés', 'Épicerie'];
@@ -2324,19 +2394,21 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
       const avgK = planW().week.reduce((a, x) => a + planDay(x).n.e, 0) / 7, avgP = planW().week.reduce((a, x) => a + planDay(x).n.p, 0) / 7;
       return sheetHead('Ma semaine petit budget', 'Tout est calculé pour ton objectif de ' + kcal(g.kcal) + ' kcal') + `
         <div class="plan-hero"><div><b>${kcal(avgK)}</b><span>kcal par jour</span></div><div><b>${r0(avgP)} g</b><span>protéines par jour</span></div><div><b>${eur(sh.used)}</b><span>par semaine</span></div></div>
-        <div class="seg wide plan-weeks">${PLAN.weeks.map((w, j) => `<button class="${w === planW() ? 'on' : ''}" data-act="planWeek" data-w="${j}"><b>${esc(w.name)}</b><small>${esc(w.sub || '')}</small></button>`).join('')}</div>
+        <div class="plan-weeks">${allWeeks().map(w => `<button class="${w.id === planW().id ? 'on' : ''}" data-act="planWeek" data-w="${esc(w.id)}"><b>${esc(w.name)}</b><small>${esc(w.sub || '')}</small></button>`).join('')}
+          <button class="add" data-act="planImport"><b>+ Ajouter</b><small>un fichier de semaine</small></button></div>
+        ${planW().builtin ? '' : `<p class="plan-imp muted small">Semaine ajoutée depuis un fichier${planW().imported ? ' le ' + pkey(planW().imported).toLocaleDateString('fr-FR') : ''} · <button class="linkish" data-act="planDelWeek">Retirer cette semaine</button></p>`}
         <div class="plan-days">${planW().week.map((x, j) => `<button class="${j === i ? 'on' : ''} ${j === todayIdx ? 'today' : ''}" data-act="planDay" data-i="${j}"><b>${WEEKDAYS[j]}</b><span>${esc(planW().days[x].short || x)}</span></button>`).join('')}</div>
         <div class="plan-day"><div class="plan-dh"><div><h3>${WEEKDAYS[i]}${i === todayIdx ? ' (aujourd\'hui)' : ''} · ${esc(d.name)}</h3><p class="muted small">${kcal(d.n.e)} kcal · ${r0(d.n.p)} g de protéines · G ${r0(d.n.c)} g · L ${r0(d.n.f)} g · ${eur(d.eur)}</p></div></div>
           ${d.meals.map((m, j) => `<div class="plan-meal"><div class="plan-mh"><span class="meal-ic ${m.meal}">${icon(m.meal)}</span><div class="grow"><b>${esc(m.name)}</b><span class="muted small">${mealLabel(m.meal)} · ${kcal(m.n.e)} kcal · ${r0(m.n.p)} g de protéines</span></div>
             <button class="add-btn" data-act="planAddMeal" data-j="${j}" aria-label="Ajouter ce repas à mon journal">${icon('plus')}</button></div>
-            <ul class="plan-items">${m.items.map(([k, gr]) => `<li><span>${esc(PLAN_FOODS.get('pl:' + k).name)}</span><b>${planQty(k, gr)}</b></li>`).join('')}</ul>
+            <ul class="plan-items">${m.items.map(([k, gr]) => `<li><span>${esc(planFoodObj(k).name)}</span><b>${planQty(k, gr)}</b></li>`).join('')}</ul>
             <p class="plan-how">${esc(m.how)}</p></div>`).join('')}
           <button class="btn wide" data-act="planAddDay">${icon('check')}Ajouter toute la journée à mon journal (${dayLabel(ui.date).toLowerCase()})</button>
         </div>
         <button class="btn ghost wide" data-act="planShop">${icon('cart')}Liste de courses de la semaine · ${eur(sh.used)}</button>
         <ul class="advice">${PLAN.tips.map(t => `<li class="info"><i></i><span>${esc(t)}</span></li>`).join('')}</ul>
         <p class="muted small">Prix estimés (hard discount, fin 2026) : vérifie en magasin. Les portions de féculents et d'huile s'ajustent toutes seules à ton objectif ; les protéines restent fixes pour garder ton muscle.</p>`;
-    }, { data: { day: todayIdx }, full: true });
+    }, { data: { day: todayIdx }, full: true, plan: true });
   }
   function openPlanShopping() {
     openSheet(() => {
@@ -2781,6 +2853,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     let data;
     try { data = JSON.parse(text); } catch (e) { toast('Fichier invalide (JSON illisible).'); return; }
     if (data && data.format === 'calorys-programme') { importProgram(data); return; }
+    if (data && data.format === 'calorys-semaine') { importWeek(data); return; }
     if (!data || typeof data !== 'object' || !data.profile || !data.days) { toast('Ce fichier n\'est pas une sauvegarde Calorys.'); return; }
     const n = Object.keys(data.days).length;
     if (!(await confirmBox(`Restaurer cette sauvegarde (${n} jour(s) de journal${data.exportedAt ? ', du ' + new Date(data.exportedAt).toLocaleDateString('fr-FR') : ''}) ? Les données actuelles seront remplacées.`, 'Restaurer', true))) return;
@@ -3282,17 +3355,23 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     planDay: el => { const s = topSheet(); s.data.day = +el.dataset.i; s.refresh(); const b = $('.plan-days .on', s.el); if (b) b.scrollIntoView({ inline: 'center', block: 'nearest' }); },
     planAddMeal: el => {
       const s = topSheet(), m = planDay(planW().week[s.data.day]).meals[+el.dataset.j];
-      for (const [k, g] of m.items) logFood(PLAN_FOODS.get('pl:' + k), g, m.meal);
+      for (const [k, g] of m.items) logFood(planFoodObj(k), g, m.meal);
       render(); toast(m.name + ' ajouté au ' + mealLabel(m.meal).toLowerCase());
     },
     planAddDay: async () => {
       const s = topSheet(), d = planDay(planW().week[s.data.day]), cur = dayGet(ui.date);
       const has = MEALS.some(m => (cur.meals[m.id] || []).length);
       if (has && !(await confirmBox('Ton journal de ' + dayLabel(ui.date).toLowerCase() + ' contient déjà des aliments. Ajouter quand même toute la journée type ?', 'Ajouter'))) return;
-      for (const m of d.meals) for (const [k, g] of m.items) logFood(PLAN_FOODS.get('pl:' + k), g, m.meal);
+      for (const m of d.meals) for (const [k, g] of m.items) logFood(planFoodObj(k), g, m.meal);
       closeSheet(s); render(); toast('Journée « ' + d.name + ' » ajoutée. Tu peux ajuster chaque aliment.');
     },
-    planWeek: el => { S.settings.planWeek = +el.dataset.w; save(); topSheet().refresh(); },
+    planWeek: el => { S.settings.planWeekId = el.dataset.w; save(); const s = topSheet(); s.data.day = (pkey(today()).getDay() + 6) % 7; s.refresh(); },
+    planImport: () => { ui.fileMode = 'week'; const i = $('#fileInput'); i.value = ''; i.accept = '.json,application/json,text/plain,*/*'; i.click(); },
+    planDelWeek: async () => {
+      const W = planW();
+      if (W.builtin || !(await confirmBox('Retirer « ' + W.name + ' » de tes semaines ? Ce qui est déjà noté dans ton journal reste.', 'Retirer', true))) return;
+      S.planWeeks = S.planWeeks.filter(w => w.id !== W.id); S.settings.planWeekId = 'b0'; save(); render(); topSheet().refresh();
+    },
     planShop: () => openPlanShopping(),
     planToShopping: () => {
       const sh = planShopping();
@@ -3460,7 +3539,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     const f = e.target.files[0], mode = ui.fileMode;
     ui.fileMode = null; e.target.accept = '.json,application/json';
     if (!f) return;
-    if (mode === 'scale' || /\.(csv|txt)$/i.test(f.name)) importScaleCsv(await f.text(), f.name); else restoreFrom(await f.text());
+    if (mode === 'scale' || (mode !== 'week' && /\.(csv|txt)$/i.test(f.name))) importScaleCsv(await f.text(), f.name); else restoreFrom(await f.text());
   });
   // Image de produit introuvable (hors ligne) : on la retire, sans gestionnaire en ligne (interdit par la CSP).
   document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.hasAttribute('data-rm')) t.remove(); }, true);

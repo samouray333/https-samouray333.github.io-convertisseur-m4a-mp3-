@@ -34,7 +34,11 @@ Pas de compte, pas de serveur, pas d'abonnement. Tout fonctionne **hors ligne**,
 
 > **Clé de signature remplacée le 10 décembre 2026** : la clé d'origine a été perdue. Depuis la 1.8.0, l'APK est signée avec une nouvelle clé (empreinte SHA-256 `F8:0F:A8:5F:…:44:ED:97`, copie privée dans le Google Drive du propriétaire). Une APK 1.7.0 ou plus ancienne ne peut pas être mise à jour par-dessus : sauvegarder ses données, désinstaller, installer la 1.8.0, restaurer. L'AAB et la version Windows de `release/` sont encore en 1.7.0.
 
-**Nouveau en 1.8.1 : trois semaines petit budget**
+**Nouveau en 1.8.2 : ajouter des semaines par fichier**
+- Bouton « + Ajouter » dans Ma semaine petit budget : importe un fichier `calorys-semaine` (.json). Les semaines importées s'affichent après les semaines 1 à 3, restent après redémarrage, passent par la synchronisation et se retirent en un geste.
+- Fichiers prêts dans `semaines/` : semaines 4, 5 et 6 (format décrit dans `semaines/LISEZMOI.md`). Un fichier invalide est refusé avec la raison.
+
+**Trois semaines petit budget (1.8.1)**
 - Semaine 1 (lentilles, bœuf, thon), semaine 2 (poulet, pois chiches, poisson), semaine 3 (haricots rouges, œufs, poulet) : 9 journées types en tout, environ 2 000 kcal et 136 à 143 g de protéines par jour, 35 à 37 € de nourriture par semaine. Choix de la semaine en haut de l'écran, mémorisé.
 - Page autonome : `site/mes-semaines-petit-budget.html`.
 
