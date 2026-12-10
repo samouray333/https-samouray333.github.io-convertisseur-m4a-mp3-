@@ -4,7 +4,7 @@
   'use strict';
   const N = window.Nutrition, C = window.Charts, P = window.Platform, E = window.Engine, CAT = window.Catalog;
   const NV = window.NUTRAVYN || { cats: [], foods: [], recipes: [] };
-  const APP_VERSION = '1.8.2';
+  const APP_VERSION = '1.8.3';
   const $ = (s, r) => (r || document).querySelector(s);
 
   /* ---------- Icônes ---------- */
@@ -2234,7 +2234,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     for (let i = 3; i >= 0; i--) { const b = addDays(t, -i * 7), a = addDays(b, -6), s = periodStats(a, b);
       weeks.push({ du: a, au: b, jours_notes: s.logged, kcal: Math.round(s.kcal), proteines_g: Math.round(s.p), glucides_g: Math.round(s.c), lipides_g: Math.round(s.f), eau_l: r1(s.water / 1000), pas: Math.round(s.steps),
         poids_moyen: r1(s.wAvg), pesees: s.weighIns, seances: s.sessions, minutes_sport: s.actMin, jeunes_tenus: s.fastsOk + '/' + s.fasts }); }
-    return { date: t, profil: { sexe: p.sex === 'f' ? 'femme' : 'homme', age: p.age, taille_cm: p.height, poids_kg: r1(currentWeight()), objectif: p.goal, rythme_kg_semaine: p.pace, poids_vise: p.targetWeight, coefficient_activite: p.activity },
+    return { date: t, regime: S.settings.glutenFree ? 'sans gluten (intolérance)' : null, profil: { sexe: p.sex === 'f' ? 'femme' : 'homme', age: p.age, taille_cm: p.height, poids_kg: r1(currentWeight()), objectif: p.goal, rythme_kg_semaine: p.pace, poids_vise: p.targetWeight, coefficient_activite: p.activity },
       objectifs: { kcal: g.kcal, proteines_g: g.p, glucides_g: g.c, lipides_g: g.f, metabolisme_base: g.bmr, depense_estimee: g.expenditure, depense_mesuree: g.adaptive && g.adaptive.reliable ? Math.round(g.adaptive.measured) : null },
       programme: S.program ? S.program.p.name : null, jeune: S.fasting.plan,
       quatre_dernieres_semaines: weeks,
@@ -2350,7 +2350,9 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   }
   /* Journée du plan ajustée à l'objectif : seules les portions de féculents et d'huile bougent, les protéines restent fixes. */
   function planDay(id) {
-    const d = planW().days[id], target = goals().kcal;
+    const d0 = planW().days[id], target = goals().kcal;
+    // Sans gluten : ingrédients remplacés (à calories égales) et recettes réécrites.
+    const d = S.settings.glutenFree ? Object.assign({}, d0, { name: gfText(d0.name), meals: d0.meals.map(m => Object.assign({}, m, { name: gfText(m.name), how: gfText(m.how), items: m.items.map(([k, g]) => gfSwap(k, g)) })) }) : d0;
     const kc = ([k, g]) => planFood(k).k * g / 100;
     const all = d.meals.flatMap(m => m.items), k0 = all.reduce((a, x) => a + kc(x), 0);
     const ks = all.filter(([k]) => planFood(k).scale).reduce((a, x) => a + kc(x), 0);
@@ -2363,6 +2365,18 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     });
     const n = N.sumNutrients(meals.map(m => m.n));
     return { id, name: d.name, meals, n, eur: meals.reduce((a, m) => a + m.eur, 0) };
+  }
+  function gfSwap(k, g) {
+    const x = (PLAN.gf || {})[k];
+    return x && planFood(x.to) ? [x.to, Math.max(5, Math.round(g * x.r / 5) * 5)] : [k, g];
+  }
+  function gfText(t) {
+    return String(t || '')
+      .replace(/Semoule : autant d'eau bouillante que de semoule, 5 min( couvert)?/g, 'Polenta : 4 fois son volume d\'eau bouillante salée, 5 min en remuant')
+      .replace(/semoule/g, 'polenta').replace(/Semoule/g, 'Polenta')
+      .replace(/2 tranches de pain/g, '3 ou 4 galettes de riz').replace(/\bpain\b/g, 'galettes de riz')
+      .replace(/[Ss]auce soja( si tu en as)?/g, m => (m[0] === 'S' ? 'S' : 's') + 'auce soja sans gluten (tamari)' + (m.includes('si') ? ' si tu en as' : ''))
+      .replace(/\bpâtes\b/g, 'pâtes sans gluten').replace(/^Pâtes\b/, 'Pâtes sans gluten');
   }
   function planQty(k, g) {
     const x = planFood(k);
@@ -2393,6 +2407,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
       const i = s.data.day, id = planW().week[i], d = planDay(id), sh = planShopping(), g = goals();
       const avgK = planW().week.reduce((a, x) => a + planDay(x).n.e, 0) / 7, avgP = planW().week.reduce((a, x) => a + planDay(x).n.p, 0) / 7;
       return sheetHead('Ma semaine petit budget', 'Tout est calculé pour ton objectif de ' + kcal(g.kcal) + ' kcal') + `
+        <button class="chip gf-chip ${S.settings.glutenFree ? 'on' : ''}" data-act="planGf">${S.settings.glutenFree ? icon('check') : ''}Sans gluten${S.settings.glutenFree ? ' : activé' : ' : désactivé'}</button>
         <div class="plan-hero"><div><b>${kcal(avgK)}</b><span>kcal par jour</span></div><div><b>${r0(avgP)} g</b><span>protéines par jour</span></div><div><b>${eur(sh.used)}</b><span>par semaine</span></div></div>
         <div class="plan-weeks">${allWeeks().map(w => `<button class="${w.id === planW().id ? 'on' : ''}" data-act="planWeek" data-w="${esc(w.id)}"><b>${esc(w.name)}</b><small>${esc(w.sub || '')}</small></button>`).join('')}
           <button class="add" data-act="planImport"><b>+ Ajouter</b><small>un fichier de semaine</small></button></div>
@@ -3372,6 +3387,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
       if (W.builtin || !(await confirmBox('Retirer « ' + W.name + ' » de tes semaines ? Ce qui est déjà noté dans ton journal reste.', 'Retirer', true))) return;
       S.planWeeks = S.planWeeks.filter(w => w.id !== W.id); S.settings.planWeekId = 'b0'; save(); render(); topSheet().refresh();
     },
+    planGf: () => { S.settings.glutenFree = !S.settings.glutenFree; save(); topSheet().refresh(); toast(S.settings.glutenFree ? 'Sans gluten : pâtes, polenta, galettes de riz et avoine certifiée remplacent le blé.' : 'Mode sans gluten désactivé.'); },
     planShop: () => openPlanShopping(),
     planToShopping: () => {
       const sh = planShopping();

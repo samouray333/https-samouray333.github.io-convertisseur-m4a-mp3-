@@ -30,8 +30,14 @@ window.CALORYS_PLAN = {
     poischiches: { n: 'Pois chiches (boîte, 265 g égouttés)', k: 120, p: 7, c: 15, f: 2.5, fi: 5, eur: 3.2, pack: 265, unit: 265, uname: 'boîte', aisle: 'Épicerie' },
     hrouges: { n: 'Haricots rouges (boîte, 250 g égouttés)', k: 115, p: 8, c: 15, f: 0.5, fi: 6, eur: 3, pack: 250, unit: 250, uname: 'boîte', aisle: 'Épicerie' },
     sardines: { n: "Sardines à l'huile (boîte, 95 g égouttées)", k: 210, p: 24, c: 0, f: 12, eur: 12.1, pack: 95, unit: 95, uname: 'boîte', aisle: 'Épicerie' },
-    pain: { n: 'Pain de mie complet (500 g)', k: 250, p: 9, c: 42, f: 4, fi: 6, eur: 2.8, pack: 500, scale: true, aisle: 'Épicerie' }
+    pain: { n: 'Pain de mie complet (500 g)', k: 250, p: 9, c: 42, f: 4, fi: 6, eur: 2.8, pack: 500, scale: true, aisle: 'Épicerie' },
+    pates_sg: { n: 'Pâtes sans gluten, riz et maïs (500 g)', k: 355, p: 7, c: 78, f: 1.5, fi: 2, eur: 3, pack: 500, scale: true, aisle: 'Épicerie' },
+    polenta: { n: 'Polenta, semoule de maïs (500 g)', k: 360, p: 8, c: 77, f: 1.5, fi: 2, eur: 2.6, pack: 500, scale: true, aisle: 'Épicerie' },
+    galettes_riz: { n: 'Galettes de riz soufflé (130 g)', k: 385, p: 8, c: 81, f: 3, fi: 3, eur: 9.2, pack: 130, unit: 8, uname: 'galette', scale: true, aisle: 'Épicerie' },
+    avoine_sg: { n: "Flocons d'avoine certifiés sans gluten (500 g)", k: 370, p: 13, c: 59, f: 7, fi: 10, eur: 5, pack: 500, scale: true, aisle: 'Épicerie' }
   },
+  /* Mode sans gluten : chaque ingrédient à gluten est remplacé (r = coefficient de poids, à calories égales). */
+  gf: { pates: { to: 'pates_sg', r: 1 }, semoule: { to: 'polenta', r: 1 }, pain: { to: 'galettes_riz', r: 0.65 }, avoine: { to: 'avoine_sg', r: 1 } },
   weeks: [
     { name: 'Semaine 1', sub: 'Lentilles, bœuf, thon', week: ['A', 'B', 'C', 'A', 'B', 'C', 'A'],
       days: {
@@ -125,6 +131,7 @@ window.CALORYS_PLAN = {
     'Le dimanche, cuis d\'avance le riz, les lentilles et les pommes de terre pour 2 ou 3 jours : la semaine devient facile.',
     'Faim ? Ajoute des haricots verts ou des carottes à volonté, ou 200 g de fromage blanc 0 % en plus.',
     'Tu jeûnes en 16:8 ? Ces journées tiennent entre 12 h et 20 h. Faim le matin : prends la collation au petit-déjeuner.',
-    'Épices, sel, poivre, ail, sauce soja : quasiment pas de calories, et ça change tout.'
+    'Épices, sel, poivre, ail, sauce soja : quasiment pas de calories, et ça change tout.',
+    'Sans gluten : vérifie la mention « sans gluten » ou l\'épi barré sur les sauces, bouillons, épices en mélange et charcuteries. La sauce soja classique contient du blé : prends du tamari sans gluten.'
   ]
 };

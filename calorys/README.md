@@ -34,7 +34,11 @@ Pas de compte, pas de serveur, pas d'abonnement. Tout fonctionne **hors ligne**,
 
 > **Clé de signature remplacée le 10 décembre 2026** : la clé d'origine a été perdue. Depuis la 1.8.0, l'APK est signée avec une nouvelle clé (empreinte SHA-256 `F8:0F:A8:5F:…:44:ED:97`, copie privée dans le Google Drive du propriétaire). Une APK 1.7.0 ou plus ancienne ne peut pas être mise à jour par-dessus : sauvegarder ses données, désinstaller, installer la 1.8.0, restaurer. L'AAB et la version Windows de `release/` sont encore en 1.7.0.
 
-**Nouveau en 1.8.2 : ajouter des semaines par fichier**
+**Nouveau en 1.8.3 : mode sans gluten**
+- Bouton « Sans gluten » dans Ma semaine petit budget : dans toutes les semaines (fichiers importés compris), pâtes, semoule, pain et flocons d'avoine sont remplacés par pâtes sans gluten, polenta, galettes de riz et avoine certifiée, à calories égales ; recettes, totaux et liste de courses suivent. Environ 36 à 40 € par semaine.
+- Le coach IA est prévenu du régime sans gluten ; le prompt de `semaines/PROMPT.md` a une ligne « Régime ».
+
+**Ajouter des semaines par fichier (1.8.2)**
 - Bouton « + Ajouter » dans Ma semaine petit budget : importe un fichier `calorys-semaine` (.json). Les semaines importées s'affichent après les semaines 1 à 3, restent après redémarrage, passent par la synchronisation et se retirent en un geste.
 - Fichiers prêts dans `semaines/` : semaines 4, 5 et 6 (format décrit dans `semaines/LISEZMOI.md`). Un fichier invalide est refusé avec la raison.
 

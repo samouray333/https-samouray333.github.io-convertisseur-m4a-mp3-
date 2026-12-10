@@ -666,3 +666,4 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 12px 14px; borde
 .plan-weeks button.on { background: var(--brand); color: var(--on-brand); } .plan-weeks button.on small { color: var(--on-brand); opacity: .85; }
 .plan-weeks button.add { background: none; border: 1.5px dashed var(--line); color: var(--brand); }
 .plan-imp { margin: -4px 0 10px; } .linkish { color: var(--danger); font-weight: 600; font-size: 12px; text-decoration: underline; }
+.gf-chip { margin: -2px 0 10px; } .gf-chip.on { background: var(--brand-soft); color: var(--brand); } .gf-chip .ic { width: 15px; height: 15px; }

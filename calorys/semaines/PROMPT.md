@@ -19,6 +19,7 @@ MON PROFIL ET MES RÈGLES
 - Plats simples, 30 minutes maximum, avec peu d'ingrédients différents sur la semaine (10 à 18) pour limiter les achats.
 - Thème de la semaine : [ÉCRIS ICI CE QUE TU VEUX, par exemple : plats mexicains, poisson, sans porc, batch cooking, plats d'hiver, ou laisse vide].
 - Je n'aime pas : [ÉCRIS ICI, ou laisse vide].
+- Régime : [SANS GLUTEN, ou efface cette ligne]. Si c'est sans gluten : jamais de blé, orge, seigle, épeautre, ni des ingrédients marqués « CONTIENT DU GLUTEN » ; utilise pates_sg, polenta, galettes_riz et avoine_sg à la place ; pas de sauce soja classique (tamari sans gluten), pas de chapelure, farine, bouillon cube ou sauce industrielle sans préciser « sans gluten ».
 
 LA SEMAINE
 - 3 types de journée (identifiants "A", "B", "C"), qui tournent sur les 7 jours : "week": ["A","B","C","A","B","C","A"].
@@ -28,8 +29,8 @@ LA SEMAINE
 
 INGRÉDIENTS QUE L'APPLI CONNAÎT DÉJÀ (utilise exactement ces identifiants, sans les redéfinir)
 - riz : Riz long · 350 kcal, 7 g prot. /100 g · 1,6 €/kg · portion ajustée
-- pates : Pâtes · 355 kcal, 12 g prot. /100 g · 1,1 €/kg · portion ajustée
-- avoine : Flocons d'avoine · 370 kcal, 13 g prot. /100 g · 1,4 €/kg · portion ajustée
+- pates : Pâtes · 355 kcal, 12 g prot. /100 g · 1,1 €/kg · portion ajustée · CONTIENT DU GLUTEN
+- avoine : Flocons d'avoine · 370 kcal, 13 g prot. /100 g · 1,4 €/kg · portion ajustée · CONTIENT DU GLUTEN
 - lentilles : Lentilles vertes sèches · 330 kcal, 24 g prot. /100 g · 2,6 €/kg
 - tomate : Tomates concassées (boîte 400 g) · 25 kcal, 1.2 g prot. /100 g · 1,6 €/kg
 - thon : Thon au naturel (boîte, 104 g égoutté) · 115 kcal, 26 g prot. /100 g · 11,5 €/kg · 1 boîte = 104 g
@@ -49,11 +50,15 @@ INGRÉDIENTS QUE L'APPLI CONNAÎT DÉJÀ (utilise exactement ces identifiants, s
 - ppois : Petits pois surgelés · 80 kcal, 5.5 g prot. /100 g · 2 €/kg
 - poelee : Poêlée de légumes surgelés · 35 kcal, 1.5 g prot. /100 g · 1,6 €/kg
 - epinards : Épinards hachés surgelés · 25 kcal, 3 g prot. /100 g · 1,8 €/kg
-- semoule : Semoule (couscous) · 360 kcal, 12 g prot. /100 g · 1,4 €/kg · portion ajustée
+- semoule : Semoule (couscous) · 360 kcal, 12 g prot. /100 g · 1,4 €/kg · portion ajustée · CONTIENT DU GLUTEN
 - poischiches : Pois chiches (boîte, 265 g égouttés) · 120 kcal, 7 g prot. /100 g · 3,2 €/kg · 1 boîte = 265 g
 - hrouges : Haricots rouges (boîte, 250 g égouttés) · 115 kcal, 8 g prot. /100 g · 3 €/kg · 1 boîte = 250 g
 - sardines : Sardines à l'huile (boîte, 95 g égouttées) · 210 kcal, 24 g prot. /100 g · 12,1 €/kg · 1 boîte = 95 g
-- pain : Pain de mie complet (500 g) · 250 kcal, 9 g prot. /100 g · 2,8 €/kg · portion ajustée
+- pain : Pain de mie complet (500 g) · 250 kcal, 9 g prot. /100 g · 2,8 €/kg · portion ajustée · CONTIENT DU GLUTEN
+- pates_sg : Pâtes sans gluten, riz et maïs (500 g) · 355 kcal, 7 g prot. /100 g · 3 €/kg · portion ajustée
+- polenta : Polenta, semoule de maïs (500 g) · 360 kcal, 8 g prot. /100 g · 2,6 €/kg · portion ajustée
+- galettes_riz : Galettes de riz soufflé (130 g) · 385 kcal, 8 g prot. /100 g · 9,2 €/kg · 1 galette = 8 g · portion ajustée
+- avoine_sg : Flocons d'avoine certifiés sans gluten (500 g) · 370 kcal, 13 g prot. /100 g · 5 €/kg · portion ajustée
 
 INGRÉDIENTS NOUVEAUX
 Si tu as besoin d'un ingrédient absent de la liste, déclare-le dans "foods" avec un identifiant simple (lettres sans accent, chiffres, _), et ses valeurs pour 100 g : "n" (nom affiché, avec la taille du paquet entre parenthèses), "k" (kcal), "p" (protéines g), "c" (glucides g), "f" (lipides g), "fi" (fibres g, facultatif), "eur" (prix réaliste au kg en discount), "pack" (taille du paquet en g), "aisle" (exactement "Fruits et légumes", "Frais", "Surgelés" ou "Épicerie"). Ajoute "unit" et "uname" pour ce qui se compte (une boîte, un œuf, un fruit), et "scale": true seulement pour un féculent ou une matière grasse. Utilise des valeurs nutritionnelles réalistes (table Ciqual).
