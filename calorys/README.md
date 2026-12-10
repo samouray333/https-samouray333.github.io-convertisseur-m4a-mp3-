@@ -32,6 +32,8 @@ Pas de compte, pas de serveur, pas d'abonnement. Tout fonctionne **hors ligne**,
 - **Eau automatique** : repères EFSA en boisson (environ 2 L pour un homme, 1,6 L pour une femme, ajustés au poids), plus la sueur estimée des séances du jour.
 - **Gamification** : ceintures de blanche à 2e dan, XP, séries, défis de la semaine, 9 badges. Seuls les comportements sont récompensés, jamais un déficit plus creux. Désactivable.
 
+> **Clé de signature remplacée le 10 décembre 2026** : la clé d'origine a été perdue. Depuis la 1.8.0, l'APK est signée avec une nouvelle clé (empreinte SHA-256 `F8:0F:A8:5F:…:44:ED:97`, copie privée dans le Google Drive du propriétaire). Une APK 1.7.0 ou plus ancienne ne peut pas être mise à jour par-dessus : sauvegarder ses données, désinstaller, installer la 1.8.0, restaurer. L'AAB et la version Windows de `release/` sont encore en 1.7.0.
+
 **Nouveau en 1.8.0 : semaine petit budget**
 - **Ma semaine petit budget** (journal vide, onglet Recettes, Profil) : 3 journées types (chili lentilles-bœuf, pâtes au thon, dhal de lentilles) sur 7 jours, compatibles 16:8, environ 135 à 145 g de protéines par jour. Les portions de féculents et d'huile s'ajustent toutes seules à l'objectif calorique, les protéines restent fixes.
 - Chaque repas a sa recette en deux lignes et un bouton pour l'ajouter au journal ; « Ajouter toute la journée » remplit la journée d'un coup.
