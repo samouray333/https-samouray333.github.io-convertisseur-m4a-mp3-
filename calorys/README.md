@@ -34,11 +34,15 @@ Pas de compte, pas de serveur, pas d'abonnement. Tout fonctionne **hors ligne**,
 
 > **Clé de signature remplacée le 10 décembre 2026** : la clé d'origine a été perdue. Depuis la 1.8.0, l'APK est signée avec une nouvelle clé (empreinte SHA-256 `F8:0F:A8:5F:…:44:ED:97`, copie privée dans le Google Drive du propriétaire). Une APK 1.7.0 ou plus ancienne ne peut pas être mise à jour par-dessus : sauvegarder ses données, désinstaller, installer la 1.8.0, restaurer. L'AAB et la version Windows de `release/` sont encore en 1.7.0.
 
-**Nouveau en 1.8.0 : semaine petit budget**
+**Nouveau en 1.8.1 : trois semaines petit budget**
+- Semaine 1 (lentilles, bœuf, thon), semaine 2 (poulet, pois chiches, poisson), semaine 3 (haricots rouges, œufs, poulet) : 9 journées types en tout, environ 2 000 kcal et 136 à 143 g de protéines par jour, 35 à 37 € de nourriture par semaine. Choix de la semaine en haut de l'écran, mémorisé.
+- Page autonome : `site/mes-semaines-petit-budget.html`.
+
+**Semaine petit budget (1.8.0)**
 - **Ma semaine petit budget** (journal vide, onglet Recettes, Profil) : 3 journées types (chili lentilles-bœuf, pâtes au thon, dhal de lentilles) sur 7 jours, compatibles 16:8, environ 135 à 145 g de protéines par jour. Les portions de féculents et d'huile s'ajustent toutes seules à l'objectif calorique, les protéines restent fixes.
 - Chaque repas a sa recette en deux lignes et un bouton pour l'ajouter au journal ; « Ajouter toute la journée » remplit la journée d'un coup.
 - **Liste de courses** de la semaine par rayon, avec paquets à acheter et prix estimés (hard discount) : environ 35 € consommés par semaine, 48 € au premier passage (réserves pour 3 à 4 semaines), moins de 40 € par semaine en moyenne sur un mois. Elle se verse dans la liste de courses de l'appli.
-- Version à lire sans l'appli : `site/ma-semaine-petit-budget.html`.
+- Version à lire sans l'appli : `site/mes-semaines-petit-budget.html`.
 
 **Widget, bilan de la semaine, coach, et audit de sécurité (1.7.0)**
 - **Widget Android** : calories restantes, eau avec un bouton « + 1 verre » (sans ouvrir l'appli) et chrono du jeûne en cours.

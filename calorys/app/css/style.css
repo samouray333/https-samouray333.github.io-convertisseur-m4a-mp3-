@@ -659,3 +659,5 @@ textarea { font: inherit; color: inherit; width: 100%; padding: 12px 14px; borde
 .plan-items li { display: flex; justify-content: space-between; gap: 8px; } .plan-items b { white-space: nowrap; }
 .plan-how { margin: 6px 0 0 52px; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .plan-shop .plan-aisle { font-weight: 700; color: var(--brand); font-size: 13px; padding: 12px 0 4px; border: 0; background: none; }
+.plan-weeks { margin: 0 0 10px; } .plan-weeks button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px; }
+.plan-weeks button small { font-size: 10.5px; font-weight: 500; color: var(--muted); text-align: center; line-height: 1.2; }

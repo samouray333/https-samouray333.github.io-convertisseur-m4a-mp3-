@@ -4,7 +4,7 @@
   'use strict';
   const N = window.Nutrition, C = window.Charts, P = window.Platform, E = window.Engine, CAT = window.Catalog;
   const NV = window.NUTRAVYN || { cats: [], foods: [], recipes: [] };
-  const APP_VERSION = '1.8.0';
+  const APP_VERSION = '1.8.1';
   const $ = (s, r) => (r || document).querySelector(s);
 
   /* ---------- Icônes ---------- */
@@ -2269,7 +2269,9 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   }
 
   /* ---------- Semaine type petit budget (journées toutes prêtes et liste de courses) ---------- */
-  const PLAN = window.CALORYS_PLAN || { foods: {}, days: {}, week: [], tips: [] };
+  const PLAN = window.CALORYS_PLAN || { foods: {}, weeks: [{ name: '', days: {}, week: [] }], tips: [] };
+  /* Semaine choisie (1, 2 ou 3), mémorisée dans les réglages. */
+  const planW = () => PLAN.weeks[Math.min(PLAN.weeks.length - 1, Math.max(0, S.settings.planWeek || 0))];
   const PLAN_FOODS = new Map(Object.entries(PLAN.foods).map(([id, x]) => {
     const per100 = {}; for (const k of N.NKEYS) per100[k] = null;
     Object.assign(per100, { e: x.k, p: x.p, c: x.c, f: x.f, fi: x.fi == null ? null : x.fi });
@@ -2278,7 +2280,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   }));
   /* Journée du plan ajustée à l'objectif : seules les portions de féculents et d'huile bougent, les protéines restent fixes. */
   function planDay(id) {
-    const d = PLAN.days[id], target = goals().kcal;
+    const d = planW().days[id], target = goals().kcal;
     const kc = ([k, g]) => PLAN.foods[k].k * g / 100;
     const all = d.meals.flatMap(m => m.items), k0 = all.reduce((a, x) => a + kc(x), 0);
     const ks = all.filter(([k]) => PLAN.foods[k].scale).reduce((a, x) => a + kc(x), 0);
@@ -2304,7 +2306,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   /* Courses de la semaine : quantités, paquets à acheter, prix (consommé et à la caisse). */
   function planShopping() {
     const need = new Map();
-    for (const id of PLAN.week) for (const m of planDay(id).meals) for (const [k, g] of m.items) need.set(k, (need.get(k) || 0) + g);
+    for (const id of planW().week) for (const m of planDay(id).meals) for (const [k, g] of m.items) need.set(k, (need.get(k) || 0) + g);
     const rows = [...need.entries()].map(([k, g]) => {
       const x = PLAN.foods[k], packs = Math.ceil(g / x.pack - 1e-9);
       return { k, x, g, packs, used: x.eur * g / 1000, pay: packs * x.eur * x.pack / 1000 };
@@ -2318,11 +2320,12 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   function openPlan() {
     const todayIdx = (pkey(today()).getDay() + 6) % 7;
     openSheet(s => {
-      const i = s.data.day, id = PLAN.week[i], d = planDay(id), sh = planShopping(), g = goals();
-      const avgK = PLAN.week.reduce((a, x) => a + planDay(x).n.e, 0) / 7, avgP = PLAN.week.reduce((a, x) => a + planDay(x).n.p, 0) / 7;
+      const i = s.data.day, id = planW().week[i], d = planDay(id), sh = planShopping(), g = goals();
+      const avgK = planW().week.reduce((a, x) => a + planDay(x).n.e, 0) / 7, avgP = planW().week.reduce((a, x) => a + planDay(x).n.p, 0) / 7;
       return sheetHead('Ma semaine petit budget', 'Tout est calculé pour ton objectif de ' + kcal(g.kcal) + ' kcal') + `
         <div class="plan-hero"><div><b>${kcal(avgK)}</b><span>kcal par jour</span></div><div><b>${r0(avgP)} g</b><span>protéines par jour</span></div><div><b>${eur(sh.used)}</b><span>par semaine</span></div></div>
-        <div class="plan-days">${PLAN.week.map((x, j) => `<button class="${j === i ? 'on' : ''} ${j === todayIdx ? 'today' : ''}" data-act="planDay" data-i="${j}"><b>${WEEKDAYS[j]}</b><span>${esc(PLAN.days[x].short || x)}</span></button>`).join('')}</div>
+        <div class="seg wide plan-weeks">${PLAN.weeks.map((w, j) => `<button class="${w === planW() ? 'on' : ''}" data-act="planWeek" data-w="${j}"><b>${esc(w.name)}</b><small>${esc(w.sub || '')}</small></button>`).join('')}</div>
+        <div class="plan-days">${planW().week.map((x, j) => `<button class="${j === i ? 'on' : ''} ${j === todayIdx ? 'today' : ''}" data-act="planDay" data-i="${j}"><b>${WEEKDAYS[j]}</b><span>${esc(planW().days[x].short || x)}</span></button>`).join('')}</div>
         <div class="plan-day"><div class="plan-dh"><div><h3>${WEEKDAYS[i]}${i === todayIdx ? ' (aujourd\'hui)' : ''} · ${esc(d.name)}</h3><p class="muted small">${kcal(d.n.e)} kcal · ${r0(d.n.p)} g de protéines · G ${r0(d.n.c)} g · L ${r0(d.n.f)} g · ${eur(d.eur)}</p></div></div>
           ${d.meals.map((m, j) => `<div class="plan-meal"><div class="plan-mh"><span class="meal-ic ${m.meal}">${icon(m.meal)}</span><div class="grow"><b>${esc(m.name)}</b><span class="muted small">${mealLabel(m.meal)} · ${kcal(m.n.e)} kcal · ${r0(m.n.p)} g de protéines</span></div>
             <button class="add-btn" data-act="planAddMeal" data-j="${j}" aria-label="Ajouter ce repas à mon journal">${icon('plus')}</button></div>
@@ -2344,9 +2347,9 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
         const need = r.x.unit ? planQty(r.k, r.g) : r.k === 'lait' ? fr(Math.round(r.g / 100) / 10) + ' L' : r.g >= 1000 ? fr(Math.round(r.g / 100) / 10) + ' kg' : fr(r.g) + ' g';
         h += `<li><div class="grow"><b>${r.packs > 1 ? r.packs + ' × ' : ''}${esc(r.x.n)}</b><span class="muted">il en faut ${need} pour la semaine</span></div><span class="kc">${eur(r.pay)}</span></li>`;
       }
-      return sheetHead('Courses de la semaine', 'Pour les 7 journées du plan') + `
+      return sheetHead('Courses · ' + esc(planW().name), 'Pour les 7 journées de ' + esc(planW().sub || 'la semaine').toLowerCase()) + `
         <div class="plan-hero"><div><b>${eur(sh.used)}</b><span>ce que tu manges en une semaine</span></div><div><b>${eur(sh.pay)}</b><span>à la caisse la 1re semaine</span></div></div>
-        <p class="muted small">La première semaine coûte plus cher parce que l'huile, le riz, les lentilles, les pâtes et les flocons durent 3 à 4 semaines. Ensuite, il ne reste que le frais à racheter : sur un mois, la moyenne tient sous 40 € par semaine.</p>
+        <p class="muted small">« À la caisse » compte des paquets entiers : l'huile, le riz, les pâtes, la semoule, les lentilles et les flocons durent 3 à 4 semaines, et tu en as déjà si tu as fait une autre semaine du plan. Ensuite, il ne reste surtout que le frais à racheter : sur un mois, la moyenne tient sous 40 € par semaine.</p>
         <ul class="entries plan-shop">${h}</ul>
         <div class="sheet-actions"><button class="btn grow" data-act="planToShopping">${icon('cart')}Mettre dans ma liste de courses</button></div>`;
     }, { full: true });
@@ -3278,21 +3281,22 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     plan: () => openPlan(),
     planDay: el => { const s = topSheet(); s.data.day = +el.dataset.i; s.refresh(); const b = $('.plan-days .on', s.el); if (b) b.scrollIntoView({ inline: 'center', block: 'nearest' }); },
     planAddMeal: el => {
-      const s = topSheet(), m = planDay(PLAN.week[s.data.day]).meals[+el.dataset.j];
+      const s = topSheet(), m = planDay(planW().week[s.data.day]).meals[+el.dataset.j];
       for (const [k, g] of m.items) logFood(PLAN_FOODS.get('pl:' + k), g, m.meal);
       render(); toast(m.name + ' ajouté au ' + mealLabel(m.meal).toLowerCase());
     },
     planAddDay: async () => {
-      const s = topSheet(), d = planDay(PLAN.week[s.data.day]), cur = dayGet(ui.date);
+      const s = topSheet(), d = planDay(planW().week[s.data.day]), cur = dayGet(ui.date);
       const has = MEALS.some(m => (cur.meals[m.id] || []).length);
       if (has && !(await confirmBox('Ton journal de ' + dayLabel(ui.date).toLowerCase() + ' contient déjà des aliments. Ajouter quand même toute la journée type ?', 'Ajouter'))) return;
       for (const m of d.meals) for (const [k, g] of m.items) logFood(PLAN_FOODS.get('pl:' + k), g, m.meal);
       closeSheet(s); render(); toast('Journée « ' + d.name + ' » ajoutée. Tu peux ajuster chaque aliment.');
     },
+    planWeek: el => { S.settings.planWeek = +el.dataset.w; save(); topSheet().refresh(); },
     planShop: () => openPlanShopping(),
     planToShopping: () => {
       const sh = planShopping();
-      addToShopping(sh.rows.map(r => [(r.packs > 1 ? r.packs + ' × ' : '') + r.x.n, 0]), 'Plan petit budget');
+      addToShopping(sh.rows.map(r => [(r.packs > 1 ? r.packs + ' × ' : '') + r.x.n, 0]), 'Plan petit budget, ' + planW().name.toLowerCase());
       closeSheet(topSheet()); render(); toast(sh.rows.length + ' articles ajoutés à ta liste de courses');
     },
     serMetric: el => { (ui.ser || (ui.ser = {}))[el.dataset.s] = el.dataset.m; const y = window.scrollY, v = $('#view').scrollTop; render(); window.scrollTo(0, y); $('#view').scrollTop = v; showChips(); },
