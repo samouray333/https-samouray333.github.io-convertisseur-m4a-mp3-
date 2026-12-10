@@ -2,8 +2,8 @@
 
 1. Copie tout le texte entre les deux lignes ci-dessous et colle-le dans ChatGPT, Gemini ou Claude.
 2. Remplis les crochets (profil, objectif de Calorys, thème, ce que tu n'aimes pas), ou efface ceux qui ne servent pas.
-3. Copie la réponse (le JSON) dans un fichier texte nommé `Calorys-semaine-7.json`.
-4. Dans Calorys : Ma semaine petit budget > + Ajouter > choisis le fichier. S'il y a une erreur, Calorys dit laquelle : recopie ce message à l'IA et demande-lui de corriger.
+3. Copie toute la réponse de l'IA (le JSON, qui commence par « { »).
+4. Dans Calorys : Ma semaine petit budget > + Ajouter > colle-la dans la case > « Ajouter cette semaine » (ou choisis un fichier .json si tu l'as enregistrée). S'il y a une erreur, Calorys dit laquelle : recopie ce message à l'IA et demande-lui de corriger.
 
 Pour la semaine suivante, ajoute les plats que tu viens de faire à la liste « Pas les mêmes plats que… » et change le numéro.
 

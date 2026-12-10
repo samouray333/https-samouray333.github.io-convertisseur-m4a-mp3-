@@ -4,7 +4,7 @@
   'use strict';
   const N = window.Nutrition, C = window.Charts, P = window.Platform, E = window.Engine, CAT = window.Catalog;
   const NV = window.NUTRAVYN || { cats: [], foods: [], recipes: [] };
-  const APP_VERSION = '1.8.4';
+  const APP_VERSION = '1.8.5';
   const $ = (s, r) => (r || document).querySelector(s);
 
   /* ---------- Icônes ---------- */
@@ -2302,7 +2302,10 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   const allWeeks = () => PLAN.weeks.map((w, i) => Object.assign({ id: 'b' + i, builtin: true }, w)).concat(S.planWeeks || []);
   /* Fichier de semaine (format « calorys-semaine ») : vérifié et nettoyé avant d'entrer dans l'appli. */
   function validateWeek(o) {
-    const errors = [], str = (v, n) => String(v == null ? '' : v).trim().slice(0, n), numOk = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+    const errors = [], str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    // Les IA écrivent parfois les nombres entre guillemets ou avec une virgule : on les accepte.
+    const toNum = v => (typeof v === 'string' && v.trim() !== '' ? Number(v.replace(',', '.').replace(/[^\d.\-]/g, '')) : v);
+    const numOk = (v, lo, hi) => { v = toNum(v); return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi; };
     if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return { ok: false, errors: ['Fichier illisible (JSON invalide).'] }; } }
     if (!o || o.format !== 'calorys-semaine') return { ok: false, errors: ['Ce fichier n\'est pas une semaine Calorys.'] };
     const W = { id: 'w' + uid(), name: str(o.name, 40) || 'Ma semaine', sub: str(o.sub, 60), foods: {}, days: {}, week: [], imported: today() };
@@ -2310,10 +2313,10 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     for (const [id, x] of Object.entries(o.foods || {}).slice(0, 60)) {
       if (!ID.test(id) || !x || typeof x !== 'object') { errors.push('Ingrédient « ' + str(id, 20) + ' » ignoré (identifiant invalide).'); continue; }
       if (!str(x.n, 80) || !numOk(x.k, 0, 950) || !numOk(x.p, 0, 100) || !numOk(x.c, 0, 100) || !numOk(x.f, 0, 100) || !numOk(x.eur, 0, 200) || !numOk(x.pack, 1, 20000)) { errors.push('Ingrédient « ' + str(id, 20) + ' » incomplet (n, k, p, c, f, eur, pack).'); continue; }
-      const c = { n: str(x.n, 80), k: x.k, p: x.p, c: x.c, f: x.f, eur: x.eur, pack: x.pack, aisle: ['Fruits et légumes', 'Frais', 'Surgelés', 'Épicerie'].includes(x.aisle) ? x.aisle : 'Épicerie' };
-      if (numOk(x.fi, 0, 100)) c.fi = x.fi;
-      if (numOk(x.unit, 1, 5000) && str(x.uname, 20)) { c.unit = x.unit; c.uname = str(x.uname, 20); }
-      if (x.scale === true) c.scale = true;
+      const c = { n: str(x.n, 80), k: toNum(x.k), p: toNum(x.p), c: toNum(x.c), f: toNum(x.f), eur: toNum(x.eur), pack: toNum(x.pack), aisle: ['Fruits et légumes', 'Frais', 'Surgelés', 'Épicerie'].includes(x.aisle) ? x.aisle : 'Épicerie' };
+      if (numOk(x.fi, 0, 100)) c.fi = toNum(x.fi);
+      if (numOk(x.unit, 1, 5000) && str(x.uname, 20)) { c.unit = toNum(x.unit); c.uname = str(x.uname, 20); }
+      if (x.scale === true || x.scale === 'true') c.scale = true;
       W.foods[id] = c;
     }
     const known = k => W.foods[k] || PLAN.foods[k];
@@ -2323,7 +2326,10 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
       const meals = [];
       for (const m of d.meals.slice(0, 6)) {
         if (!m || !MEAL_IDS.includes(m.meal)) { errors.push('Repas sans « meal » valide (breakfast, lunch, dinner ou snack) dans « ' + id + ' ».'); continue; }
-        const items = (Array.isArray(m.items) ? m.items : []).slice(0, 20).filter(it => {
+        // Ingrédient sous forme [id, grammes] ou { food, g } selon l'IA.
+        const items = (Array.isArray(m.items) ? m.items : []).slice(0, 20)
+          .map(it => (Array.isArray(it) ? it : it && typeof it === 'object' ? [it.food || it.id || it.ingredient || it.k, it.g != null ? it.g : it.grams != null ? it.grams : it.qty] : it))
+          .map(it => (Array.isArray(it) ? [String(it[0] || '').trim(), toNum(it[1])] : it)).filter(it => {
           const ok = Array.isArray(it) && known(it[0]) && numOk(it[1], 1, 3000);
           if (!ok) errors.push('Ingrédient inconnu ou quantité invalide dans « ' + str(m.name, 40) + ' » : ' + str(JSON.stringify(it), 40));
           return ok;
@@ -2338,9 +2344,12 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     for (let i = 0; i < 7; i++) W.week.push(W.days[wk[i]] ? wk[i] : ids[i % ids.length]);
     return { ok: true, week: W, errors };
   }
-  async function importWeek(data) {
+  async function importWeek(data, sheet) {
     const r = validateWeek(data);
-    if (!r.ok) { toast('Semaine refusée : ' + r.errors.slice(0, 2).join(' ')); return; }
+    if (!r.ok) {
+      if (sheet) { sheet.data.errors = r.errors; sheet.refresh(); } else toast('Semaine refusée : ' + r.errors.slice(0, 2).join(' '));
+      return false;
+    }
     const W = r.week, same = (S.planWeeks || []).find(w => w.name === W.name);
     if (same && !(await confirmBox('Tu as déjà une semaine « ' + W.name + ' ». La remplacer ?', 'Remplacer'))) return;
     S.planWeeks = (S.planWeeks || []).filter(w => w !== same).concat([W]);
@@ -2348,6 +2357,24 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
     for (const sh of sheets.slice()) if (sh.opts.plan) closeSheet(sh);
     openPlan();
     toast('« ' + W.name + ' » ajoutée' + (r.errors.length ? ' (' + r.errors.length + ' élément(s) ignoré(s))' : ''));
+    return true;
+  }
+  /* Ajouter une semaine : coller la réponse de l'IA (le plus simple sur téléphone) ou choisir un fichier. */
+  function openAddWeek() {
+    openSheet(s => sheetHead('Ajouter une semaine', 'Colle la réponse de ton IA, ou choisis un fichier') + `<div class="form">
+        <ol class="small muted add-steps"><li>Colle un prompt de semaine dans ton IA (ChatGPT, Gemini, Claude).</li><li>Appuie longuement sur sa réponse (le texte qui commence par « { »), puis <b>Copier</b>.</li><li>Appuie longuement dans la case ci-dessous, puis <b>Coller</b>.</li></ol>
+        <textarea id="wkPaste" rows="7" placeholder='{ "format": "calorys-semaine", … }' spellcheck="false" autocapitalize="off" autocorrect="off">${esc(s.data.text || '')}</textarea>
+        ${s.data.errors ? `<div class="target-note">${icon('info')}<span><b>La semaine n'a pas pu être ajoutée :</b><br>${s.data.errors.slice(0, 6).map(esc).join('<br>')}${s.data.errors.length > 6 ? '<br>…' : ''}<br><br>Recopie ces lignes à ton IA en lui demandant de corriger le JSON, puis colle sa nouvelle réponse.</span></div>` : ''}
+        <button class="btn" data-act="weekPaste">${icon('check')}Ajouter cette semaine</button>
+        <button class="btn ghost" data-act="planImportFile">${icon('download')}Choisir un fichier .json</button>
+      </div>`, { data: {}, full: true, plan: true });
+  }
+  /* Isole le JSON dans un texte copié (balises de code, phrases autour, guillemets typographiques). */
+  function weekFromText(t) {
+    t = String(t || '').replace(/^\uFEFF/, '').replace(/```[a-zA-Z]*\n?/g, '').replace(/[\u201C\u201D]/g, '"').replace(/\u00A0/g, ' ');
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b <= a) return null;
+    try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
   }
   /* Journée du plan ajustée à l'objectif : seules les portions de féculents et d'huile bougent, les protéines restent fixes. */
   function planDay(id) {
@@ -2932,7 +2959,7 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
   }
   async function restoreFrom(text) {
     let data;
-    try { data = JSON.parse(text); } catch (e) { toast('Fichier invalide (JSON illisible).'); return; }
+    try { data = JSON.parse(text); } catch (e) { data = weekFromText(text); if (!data) { toast('Fichier invalide (JSON illisible).'); return; } }
     if (data && data.format === 'calorys-programme') { importProgram(data); return; }
     if (data && data.format === 'calorys-semaine') { importWeek(data); return; }
     if (!data || typeof data !== 'object' || !data.profile || !data.days) { toast('Ce fichier n\'est pas une sauvegarde Calorys.'); return; }
@@ -3447,7 +3474,16 @@ Les balances impédancemètres sont imprécises : parle de tendance. Termine par
       closeSheet(s); render(); toast('Journée « ' + d.name + ' » ajoutée. Tu peux ajuster chaque aliment.');
     },
     planWeek: el => { S.settings.planWeekId = el.dataset.w; save(); const s = topSheet(); s.data.day = (pkey(today()).getDay() + 6) % 7; s.refresh(); },
-    planImport: () => { ui.fileMode = 'week'; const i = $('#fileInput'); i.value = ''; i.accept = '.json,application/json,text/plain,*/*'; i.click(); },
+    planImport: () => openAddWeek(),
+    planImportFile: () => { ui.fileMode = 'week'; const i = $('#fileInput'); i.value = ''; i.accept = '.json,application/json,text/plain,*/*'; i.click(); },
+    weekPaste: async () => {
+      const s = topSheet(), text = $('#wkPaste', s.el).value;
+      s.data.text = text;
+      if (!text.trim()) { toast('Colle d\'abord la réponse de ton IA.'); return; }
+      const data = weekFromText(text);
+      if (!data) { s.data.errors = ['Texte incomplet ou abîmé : copie toute la réponse de l\'IA, de la première accolade { à la dernière }. Si la réponse est coupée, demande-lui « continue » ou « redonne tout le JSON en une fois ».']; s.refresh(); return; }
+      await importWeek(data, s);
+    },
     planDelWeek: async () => {
       const W = planW();
       if (W.builtin || !(await confirmBox('Retirer « ' + W.name + ' » de tes semaines ? Ce qui est déjà noté dans ton journal reste.', 'Retirer', true))) return;
