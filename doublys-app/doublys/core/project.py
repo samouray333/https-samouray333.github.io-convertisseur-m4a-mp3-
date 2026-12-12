@@ -41,7 +41,7 @@ def save_project(project: Project, path: str | Path | None = None) -> Path:
 
 
 def load_project(path: str | Path) -> Project:
-    p = Path(path)
+    p = Path(path).resolve()
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -126,7 +126,9 @@ def probe_video(path: str | Path) -> VideoInfo:
 
 def create_project(video: str | Path, projects_root: Path, title: str | None = None) -> Project:
     """Crée le dossier du projet et le fichier .doublys pour une vidéo."""
-    video = Path(video)
+    # chemins absolus : les moteurs tournent dans d'autres processus, avec un autre dossier courant
+    video = Path(video).resolve()
+    projects_root = Path(projects_root).resolve()
     if not video.is_file():
         raise ProjectError(f"Vidéo introuvable : {video}")
     info = probe_video(video)
