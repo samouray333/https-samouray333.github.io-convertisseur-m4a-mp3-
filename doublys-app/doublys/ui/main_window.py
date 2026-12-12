@@ -199,7 +199,7 @@ class MainWindow(QMainWindow):
             try:
                 self.restoreGeometry(QByteArray.fromBase64(geo.encode()))
             except Exception:
-                pass
+                log.debug("Position de la fenêtre illisible", exc_info=True)
         else:
             self.resize(1440, 900)
         self.show_page("home")

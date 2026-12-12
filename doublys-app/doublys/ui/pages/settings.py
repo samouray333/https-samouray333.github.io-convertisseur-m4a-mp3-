@@ -495,6 +495,13 @@ class SettingsPage(Page):
                  "no_separation_duck_db": "mix"}
         from ...core.models import STEPS
 
+        if "glossary" in changed:
+            def written(gl):
+                return [[str(x).strip() for x in g[:2]] for g in gl if g]
+
+            if written(before.get("glossary") or []) == written(st.glossary):
+                changed = (changed - {"glossary"}) | {"pronunciation"}  # seule la prononciation a changé
+        first["pronunciation"] = "dub"  # voix refaites pour les répliques concernées, sans retraduire
         steps = {first[k] for k in changed if k in first}
         if "separate" in steps and not st.separate:
             steps = (steps - {"separate"}) | {"transcribe"}
@@ -513,16 +520,18 @@ class SettingsPage(Page):
         if pr is None or not pr.lines:
             self.ctx.toast("Lancez d'abord l'analyse (répliques) : les noms sont pris dans le texte d'origine.", "info")
             return
-        known = [g[0] for g in pr.settings.glossary if g]
+        current = [t for t in (parse_glossary_row(r) for r in self.glossary.toPlainText().splitlines()) if t]
+        known = [g[0] for g in current]
         terms = glossary_lib.suggest_terms([ln.en for ln in pr.lines], known)[:20]
-        if not terms:
+        # noms japonais (romaji) : prononciation française proposée, pour la voix (« Geki » dit « Guéki »)
+        entries, spoken = glossary_lib.with_pronunciations(current + [[t] for t in terms])
+        if not terms and not spoken:
             self.ctx.toast("Aucun nouveau nom propre trouvé.", "info")
             return
-        text = self.glossary.toPlainText().rstrip()
-        self.glossary.setPlainText((text + "\n" if text else "") + "\n".join(terms))
+        self.glossary.setPlainText("\n".join(glossary_row(g) for g in entries))
         self._save_project()
-        self.ctx.toast(f"{len(terms)} nom(s) ajouté(s) au glossaire : ajoutez une prononciation si besoin "
-                       "(« Daizyujin | Daïzyoudjine »).", "success", 6000)
+        self.ctx.toast(f"{len(terms)} nom(s) ajouté(s), {spoken} prononciation(s) proposée(s) pour les noms japonais "
+                       "(« Geki | Guéki ») : corrigez-les si besoin, puis écoutez un essai.", "success", 7000)
 
     def _glossary_timer_start(self) -> None:
         if not self._loading:

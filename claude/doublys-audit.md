@@ -145,3 +145,12 @@ mesurée sur ton cas réel (Zyuranger).
 | E2 | **corrigé** | Bouton « Libérer l'espace » (page Export) : supprime les gros fichiers recalculables, garde répliques, traductions et voix ; si on retravaille le projet, seuls l'extraction, la séparation et le mixage sont refaits. Avertissement avant de lancer si le disque est presque plein |
 | M1 | **corrigé** | Modèles Kokoro vérifiés par SHA-256 ; un fichier abîmé est retéléchargé, un fichier qui ne correspond pas est refusé |
 | M5 | **vérifié, pas de changement** | Voir le tableau : la traduction par l'anglais n'est pas meilleure |
+
+## 7. Corrections faites (1.3.0)
+
+| # | État | Détail |
+|---|---|---|
+| M2 | **corrigé** | Versions des bibliothèques figées par moteur (`engines/locks.py`, issues de l'installation testée sous Windows), appliquées comme contraintes à l'installation ; vérifié par une vraie installation des moteurs OCR et Whisper |
+| M3 | **en partie** | Les erreurs ignorées qui pouvaient cacher un vrai souci sont journalisées (point d'accès Edge, position de fenêtre, projet récent illisible, couverture) ; restent ignorées les fermetures de flux et les réglages cosmétiques de Windows |
+| M4 | **amélioré** | Personnes aux voix très proches signalées sur la page Personnes, avec fusion en un clic ou « Deux personnes » (mémorisé) ; coupure des répliques à deux voix confirmée par le regroupement (1.2.5) |
+| Nouveau | fait | Prononciation française proposée pour les noms japonais (romaji) du glossaire |

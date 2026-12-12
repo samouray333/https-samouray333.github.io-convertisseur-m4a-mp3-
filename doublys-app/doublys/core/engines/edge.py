@@ -106,7 +106,7 @@ def _restore_endpoint() -> None:
         if settings().get("edge_endpoint") == "new":
             use_endpoint("new")
     except Exception:
-        pass
+        log.debug("Point d'accès Edge mémorisé illisible", exc_info=True)
 
 
 class EdgeEngine(TTSEngine):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 from pathlib import Path
@@ -18,6 +19,8 @@ from ...core.textproc import format_duration
 from .. import icons, theme
 from ..widgets import Badge, Card, DropZone, button, card_title, label
 from .base import Page
+
+log = logging.getLogger(__name__)
 
 REQUIRED = ["analysis", "whisper", "ocr", "kokoro", "chatterbox"]  # chaîne complète hors ligne (mode par défaut)
 
@@ -73,7 +76,8 @@ def project_summary(path: Path) -> tuple[str, str, Path | None]:
             state = "VF prête" if steps.get("mix", {}).get("done") else ("en cours" if steps else "à doubler")
         info = f"{format_duration(dur)} · {len(lines)} répliques · {len(people)} personne(s) · {state}"
     except Exception:
-        pass
+        log.debug("Projet récent illisible : %s", path, exc_info=True)
+        info = "projet illisible"
     t = path.parent / "travail" / "vignette.jpg"
     return title, info, t if t.exists() else None
 

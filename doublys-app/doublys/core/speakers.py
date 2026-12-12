@@ -170,3 +170,48 @@ def score_lines(lines: list[Line], embeddings: dict[str, list[float]], people: l
         others = [float(c @ v) for pid, c in cents.items() if pid != ln.person_id]
         ln.speaker_score = round(own, 3)
         ln.speaker_margin = round(own - max(others), 3) if others else 1.0
+
+
+SIMILAR_DISTANCE = 0.5  # empreintes moyennes plus proches : probablement la même personne coupée en deux
+
+
+def similar_people(people: list[Person], lines: list[Line], distinct: list | None = None,
+                   max_distance: float = SIMILAR_DISTANCE) -> list[tuple[Person, Person, float]]:
+    """Paires de personnes aux voix très proches (même personne séparée en deux : cri, émotion, micro différent),
+    la plus bavarde d'abord dans chaque paire ; les paires déclarées « deux personnes » sont ignorées."""
+    from .refs import gender_is_uncertain
+
+    talk: dict[str, float] = {}
+    for ln in lines:
+        talk[ln.person_id] = talk.get(ln.person_id, 0.0) + ln.length
+    told = {frozenset(map(str, pair)) for pair in distinct or []}
+    cands = [p for p in people if p.embedding and talk.get(p.id, 0.0) > 0]
+    out = []
+    for i, a in enumerate(cands):
+        for b in cands[i + 1:]:
+            if frozenset((a.id, b.id)) in told:
+                continue
+            sure_gender = not gender_is_uncertain(a.pitch_hz) and not gender_is_uncertain(b.pitch_hz)
+            if a.gender and b.gender and a.gender != b.gender and sure_gender:
+                continue  # homme et femme nettement différents : pas la même personne
+            va, vb = np.asarray(a.embedding, dtype=float), np.asarray(b.embedding, dtype=float)
+            dist = 1.0 - float(va @ vb / (np.linalg.norm(va) * np.linalg.norm(vb) + 1e-9))
+            if dist <= max_distance:
+                keep, drop = (a, b) if talk.get(a.id, 0) >= talk.get(b.id, 0) else (b, a)
+                out.append((keep, drop, round(dist, 3)))
+    return sorted(out, key=lambda t: t[2])
+
+
+def merge_people(project, source_id: str, target_id: str) -> int:
+    """Les répliques de ``source_id`` passent à ``target_id`` ; la personne source disparaît. Les voix sont à
+    refaire. Renvoie le nombre de répliques déplacées."""
+    moved = 0
+    for ln in project.lines:
+        if ln.person_id == source_id:
+            ln.person_id = target_id
+            ln.audio_key = ""
+            moved += 1
+    project.people = [p for p in project.people if p.id != source_id]
+    for step in ("voices", "dub", "mix"):
+        project.mark_step(step, False)
+    return moved

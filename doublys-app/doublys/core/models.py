@@ -346,6 +346,7 @@ class Project:
     subs: SubtitleSource = field(default_factory=SubtitleSource)
     gaps: list = field(default_factory=list)  # passages parlés sans VF : [{start, end, state, text}]
     no_dub_ranges: list = field(default_factory=list)  # plages à ne pas doubler : [[début, fin], …]
+    distinct: list = field(default_factory=list)  # paires de personnes déclarées différentes malgré des voix proches
     freed: list = field(default_factory=list)  # étapes dont les gros fichiers ont été supprimés (refaites sans rien
     # invalider si on retravaille le projet)
     id: str = field(default_factory=lambda: new_id("prj_"))
@@ -376,6 +377,7 @@ class Project:
             gaps=list(d.get("gaps", [])),
             no_dub_ranges=list(d.get("no_dub_ranges", [])),
             freed=list(d.get("freed", [])),
+            distinct=list(d.get("distinct", [])),
         )
         for key in ("id", "created", "modified", "format_version"):
             if key in d:

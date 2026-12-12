@@ -762,7 +762,11 @@ def step_voices(project: Project, job: Job, only: list[str] | None = None) -> st
 
 def _line_key(project: Project, line: Line, slot: float, vkey: str, expressive: bool = False) -> str:
     s = project.settings
-    blob = json.dumps([line.fr.strip(), vkey, round(slot, 2), s.max_rate, s.max_tempo, line.seed, s.match_level,
+    text = line.fr.strip()
+    lexicon = dubvoice.pronunciations(project)
+    if lexicon:  # prononciation d'un nom changée : seules les répliques qui le contiennent sont refaites
+        text = dubvoice.speech_text(text, lexicon)
+    blob = json.dumps([text, vkey, round(slot, 2), s.max_rate, s.max_tempo, line.seed, s.match_level,
                        expressive, s.dynamics], ensure_ascii=False)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
 

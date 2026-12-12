@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 
 from .models import Line, Project
@@ -73,7 +74,7 @@ def check(project: Project) -> int:
     try:
         coverage.update(project)  # passages parlés sans VF (rapide : comparaison d'intervalles)
     except Exception:  # noqa: BLE001 - projet sans dossier de travail (tests)
-        pass
+        logging.getLogger(__name__).debug("Couverture non mise à jour", exc_info=True)
     return n
 
 

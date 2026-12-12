@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QColorDialog, QComboBox, QFileDialog, QGridLayout
 
 from ... import paths
 from ...config import settings
-from ...core import audio, dubvoice, pipeline, refs
+from ...core import audio, dubvoice, pipeline, refs, speakers
 from ...core import project as project_io
 from ...core.models import VOICE_MODES
 from .. import icons, tasks
@@ -170,13 +170,7 @@ class PersonCard(Card):
         if r != QMessageBox.Yes:
             return
         self.page.ctx.checkpoint("fusion de personnes")
-        for ln in pr.lines:
-            if ln.person_id == self.person.id:
-                ln.person_id = other.id
-                ln.audio_key = ""
-        pr.people = [p for p in pr.people if p.id != self.person.id]
-        for step in ("voices", "dub", "mix"):
-            pr.mark_step(step, False)
+        speakers.merge_people(pr, self.person.id, other.id)
         self.page.ctx.mark_dirty()
         self.page.ctx.people_changed.emit()
 
@@ -365,6 +359,14 @@ class PeoplePage(Page):
         self.series_info = label("", "Hint", wrap=True)
         ser.add(self.series_info)
         self.body.addWidget(ser)
+        self.similar_card = Card(margins=(18, 14, 18, 14), spacing=8)
+        self.similar_card.add(card_title("Voix très proches", "C'est peut-être la même personne, séparée en deux "
+                                         "(cri, émotion, micro différent). Écoutez les extraits puis décidez.", "users"))
+        self.similar_box = QVBoxLayout()
+        self.similar_box.setSpacing(6)
+        self.similar_card.add(self.similar_box)
+        self.similar_card.hide()
+        self.body.addWidget(self.similar_card)
         self.grid = QGridLayout()
         self.grid.setSpacing(16)
         self.body.addLayout(self.grid)
@@ -492,3 +494,54 @@ class PeoplePage(Page):
             self.grid.addWidget(c, i // 2, i % 2, Qt.AlignTop)
         self.grid.setColumnStretch(0, 1)
         self.grid.setColumnStretch(1, 1)
+        self._fill_similar()
+
+    def _fill_similar(self) -> None:
+        """Paires de personnes aux voix très proches, avec fusion en un clic."""
+        while self.similar_box.count():
+            it = self.similar_box.takeAt(0)
+            lay = it.layout()
+            if lay is not None:
+                while lay.count():
+                    w = lay.takeAt(0).widget()
+                    if w is not None:
+                        w.deleteLater()
+            elif it.widget():
+                it.widget().deleteLater()
+        pr = self.ctx.project
+        pairs = speakers.similar_people(pr.people, pr.lines, pr.distinct) if pr is not None else []
+        self.similar_card.setVisible(bool(pairs))
+        busy = self.ctx.runner.running
+        for keep, drop, dist in pairs[:4]:
+            row = QHBoxLayout()
+            row.addWidget(label(f"« {drop.name} » ressemble beaucoup à « {keep.name} » (ressemblance "
+                                f"{1 - dist:.0%})", "Muted", wrap=True), 1)
+            for person in (keep, drop):
+                b = button(person.name, "play", tooltip=f"Écouter l'extrait de {person.name}")
+                b.clicked.connect(lambda _=False, pid=person.id: self.play_reference(pid))
+                row.addWidget(b)
+            merge = button(f"Fusionner dans {keep.name}", "merge", "primary")
+            merge.setEnabled(not busy)
+            merge.clicked.connect(lambda _=False, k=keep, d=drop: self._merge_similar(k, d))
+            row.addWidget(merge)
+            other = button("Deux personnes", "x", tooltip="Ce sont bien deux personnes : ne plus le proposer")
+            other.setEnabled(not busy)
+            other.clicked.connect(lambda _=False, k=keep, d=drop: self._mark_distinct(k, d))
+            row.addWidget(other)
+            self.similar_box.addLayout(row)
+
+    def _merge_similar(self, keep, drop) -> None:
+        pr = self.ctx.project
+        self.ctx.checkpoint("fusion de personnes")
+        n = speakers.merge_people(pr, drop.id, keep.id)
+        self.ctx.mark_dirty()
+        self.ctx.people_changed.emit()
+        self.ctx.toast(f"{n} réplique(s) de « {drop.name} » rattachée(s) à « {keep.name} » : relancez « Terminer la "
+                       "VF » pour refaire leurs voix.", "success", 6000)
+
+    def _mark_distinct(self, keep, drop) -> None:
+        pr = self.ctx.project
+        self.ctx.checkpoint("deux personnes")
+        pr.distinct.append([keep.id, drop.id])
+        self.ctx.mark_dirty()
+        self._fill_similar()

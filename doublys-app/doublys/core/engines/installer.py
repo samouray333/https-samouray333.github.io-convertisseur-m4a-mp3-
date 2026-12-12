@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -428,6 +429,19 @@ def ensure_base_python(log_cb: LogCb, cancel: threading.Event | None = None) -> 
     return exe
 
 
+def constraints_for(engine_id: str) -> list[str]:
+    """Versions figées du moteur (voir ``locks.py``), sans les paquets dont la recette impose déjà la version
+    exacte (les plages de versions de la recette restent respectées : les versions figées en font partie)."""
+    from .locks import ENGINE_LOCKS
+
+    def norm(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    spec = SPECS[engine_id]
+    exact = {norm(p.split("==")[0]) for p in spec.packages if "==" in p}
+    return [c for c in ENGINE_LOCKS.get(engine_id, []) if norm(c.split("==")[0]) not in exact]
+
+
 def install_engine(engine_id: str, device: str = "auto", log_cb: LogCb = print,
                    cancel: threading.Event | None = None) -> dict:
     """Crée l'environnement du moteur et installe ses dépendances. Peut prendre plusieurs minutes."""
@@ -471,18 +485,25 @@ def install_engine(engine_id: str, device: str = "auto", log_cb: LogCb = print,
 
     log_cb("Installation du moteur de synthèse…")
     cmd = [uv, "pip", "install", "--python", py, *spec.packages]
-    override = None
+    temps: list[Path] = []
     if spec.pin_torch and torch_ver:
         fd, name = tempfile.mkstemp(suffix=".txt", prefix="override-")
         os.close(fd)
-        override = Path(name)
-        override.write_text(f"torch=={torch_ver}\ntorchaudio=={torch_ver}\n", encoding="utf-8")
-        cmd += ["--override", str(override)]
+        temps.append(Path(name))
+        temps[-1].write_text(f"torch=={torch_ver}\ntorchaudio=={torch_ver}\n", encoding="utf-8")
+        cmd += ["--override", str(temps[-1])]
+    lock = constraints_for(engine_id)
+    if lock:  # versions testées : une dépendance publiée entre-temps ne change rien
+        fd, name = tempfile.mkstemp(suffix=".txt", prefix="versions-")
+        os.close(fd)
+        temps.append(Path(name))
+        temps[-1].write_text("\n".join(lock) + "\n", encoding="utf-8")
+        cmd += ["--constraint", str(temps[-1])]
     try:
         _run(cmd, log_cb, cancel)
     finally:
-        if override is not None:
-            override.unlink(missing_ok=True)
+        for t in temps:
+            t.unlink(missing_ok=True)
 
     if spec.nodeps:
         _run([uv, "pip", "install", "--python", py, "--no-deps", *spec.nodeps], log_cb, cancel)

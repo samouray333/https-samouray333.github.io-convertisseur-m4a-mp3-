@@ -50,6 +50,19 @@ est aussi enregistré en `<vidéo> (EN, OCR).srt`, réutilisé si vous rouvrez l
 d'origine peuvent être **floutés** (ou couverts d'un bandeau) pendant qu'ils sont affichés, et les sous-titres
 français incrustés à la place (vidéo réencodée avec Media Foundation ou OpenH264).
 
+### Nouveautés 1.3
+
+- **Noms japonais bien prononcés** : « Proposer les noms propres » (Paramètres) ajoute aussi une prononciation
+  française aux noms en romaji, pour que la voix ne dise pas « Jéki » mais « Guéki » (Geki → Guéki, Dan → Dane,
+  Goushi → Gôchi, Daizyujin → Daïdjoudjine). Modifiable ; seules les répliques qui contiennent le nom sont refaites,
+  sans retraduire.
+- **Voix très proches** : la page Personnes signale deux personnes qui ont presque la même voix (la même personne
+  séparée en deux par un cri ou une émotion) : écouter les deux extraits, puis « Fusionner » ou « Deux personnes ».
+- **Moteurs à versions figées** : chaque moteur s'installe avec les versions de bibliothèques testées sous Windows
+  (`doublys/core/engines/locks.py`) ; une mise à jour publiée ailleurs ne peut plus casser une installation.
+- Fin de l'audit : moteurs chargés hors ligne une fois leurs modèles téléchargés, « Libérer l'espace » après
+  l'export, modèles Kokoro vérifiés par empreinte (1.2.4).
+
 ### Outils de travail
 
 - **Séries** (page Personnes) : nommez les personnages et choisissez leurs voix une fois ; dans les épisodes
