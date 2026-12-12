@@ -58,7 +58,10 @@ def agglomerate(emb: np.ndarray, threshold: float, max_clusters: int = 0) -> np.
 def assign_people(lines: list[Line], embeddings: dict[str, list[float]], threshold: float = 0.62,
                   max_speakers: int = 0, min_seconds: float = 3.0) -> list[Person]:
     """Attribue une personne (P1…Pn par ordre d'apparition) à chaque réplique. Modifie ``lines``."""
-    usable = [ln for ln in lines if ln.id in embeddings and ln.length >= MIN_EMBED_SECONDS]
+    # répliques gardées en VO (chansons) : elles ne créent pas de personne, elles suivent la voix la plus proche
+    usable = [ln for ln in lines if ln.id in embeddings and ln.length >= MIN_EMBED_SECONDS and not ln.no_dub]
+    if not usable:
+        usable = [ln for ln in lines if ln.id in embeddings and not ln.no_dub]
     if not usable:
         usable = [ln for ln in lines if ln.id in embeddings]
     if not usable:

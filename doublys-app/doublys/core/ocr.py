@@ -471,6 +471,11 @@ def vocabulary_fix(cues: list[Cue], terms: list[str] | None = None, sure: float 
     return fixed
 
 
+# crédits d'une équipe de fansub incrustés (« Translator: …, QC: … ») : pas un dialogue
+STAFF = re.compile(r"\b(QC|TLC|Timer|Timing|Translat\w*|Typeset\w*|Encod\w*|Edit(or|ing)|Karaoke|Raws?|"
+                   r"DVD ?Provider|Provider|Subb\w*|Fansub\w*)\b\s*[:/]", re.IGNORECASE)
+
+
 def _norm(t: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", t.lower())
 
@@ -502,6 +507,10 @@ def build_cues(segments: list[Segment], texts: dict[str, list], duration: float,
         if short <= 1 or conf < 0.4 or (short <= 2 and conf < 0.6):
             dropped.append({"start": seg.start, "end": seg.end, "text": text[:120],
                             "reason": f"lecture illisible (confiance {conf:.0%})"})
+            continue
+        if STAFF.search(text.replace(" ", "")) or STAFF.search(text):
+            dropped.append({"start": seg.start, "end": seg.end, "text": text[:120],
+                            "reason": "crédits de l'équipe de sous-titrage"})
             continue
         raw.append(Cue(seg.start, seg.end, text, conf=round(conf, 3)))
     # même sous-titre coupé par un changement du décor : réuni

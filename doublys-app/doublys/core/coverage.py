@@ -129,6 +129,7 @@ def covered(project: Project) -> list[list[float]]:
     passages déjà marqués « ne pas doubler » ou « voix d'origine »."""
     out = [[ln.start, max(ln.end, ln.start + (ln.duration or 0.0))] for ln in project.lines]
     out += [[float(a), float(b)] for a, b in project.no_dub_ranges]
+    out += [[float(a), float(b)] for a, b in project.songs]
     out += [[g["start"], g["end"]] for g in project.gaps if g.get("state") in ("ignored", "vo")]
     return out
 
@@ -141,6 +142,7 @@ def update(project: Project, speech: list[list[float]] | None = None) -> list[di
     decided = [g for g in project.gaps if g.get("state") in ("ignored", "vo")]
     base = [[ln.start - EDGE, max(ln.end, ln.start + (ln.duration or 0.0)) + EDGE] for ln in project.lines]
     base += [[float(a), float(b)] for a, b in project.no_dub_ranges]
+    base += [[float(a), float(b)] for a, b in project.songs]  # chanson gardée en VO : pas un oubli
     holes = [h for h in subtract(speech, base) if h[1] - h[0] >= MIN_GAP]
     dropped = load_dropped(project)
     gaps = []

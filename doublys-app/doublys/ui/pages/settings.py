@@ -124,6 +124,11 @@ class SettingsPage(Page):
         self.t_shouts = ToggleSwitch("Garder les cris d'origine (passages parlés courts sans sous-titre)")
         g.addWidget(self.t_shouts, r, 0, 1, 2)
         r += 1
+        self.t_songs = ToggleSwitch("Laisser les chansons en VO (génériques et chansons repérés au chant)")
+        self.t_songs.setToolTip("Les passages chantés sont repérés dans la voix (notes tenues) : ils ne sont pas "
+                                "doublés, la chanson d'origine reste.")
+        g.addWidget(self.t_songs, r, 0, 1, 2)
+        r += 1
         self.nodub = QLineEdit()
         self.nodub.setPlaceholderText("Ex. : 0:00-1:30, 21:10-22:40 (générique de début et de fin)")
         self.nodub.setToolTip("Plages où rien n'est doublé : la bande son d'origine reste (génériques chantés). "
@@ -219,7 +224,7 @@ class SettingsPage(Page):
         self.suggest_btn.clicked.connect(self._suggest_terms)
         g.addWidget(self.suggest_btn, r + 1, 1, Qt.AlignLeft)
         for w in (self.t_sep, self.t_keep, self.t_level, self.t_expr, self.t_dyn, self.t_subs, self.t_vo,
-                  self.t_shouts):
+                  self.t_shouts, self.t_songs):
             w.toggled.connect(self._save_project)
         for w in (self.lang, self.whisper, self.translator):
             w.currentIndexChanged.connect(self._save_project)
@@ -409,6 +414,7 @@ class SettingsPage(Page):
         self.ocr_fps.setValue(st.ocr_fps)
         self.t_vo.setChecked(st.vo_fallback)
         self.t_shouts.setChecked(st.keep_original_shouts)
+        self.t_songs.setChecked(st.keep_songs)
         self.nodub.setText(format_ranges(pr.no_dub_ranges))
         self.duck.setValue(st.no_separation_duck_db)
         self.lang.setCurrentIndex(max(0, self.lang.findData(st.source_language)))
@@ -440,6 +446,7 @@ class SettingsPage(Page):
         st.ocr_fps = self.ocr_fps.value()
         st.vo_fallback = self.t_vo.isChecked()
         st.keep_original_shouts = self.t_shouts.isChecked()
+        st.keep_songs = self.t_songs.isChecked()
         st.no_separation_duck_db = self.duck.value()
         lang = self.lang.currentData()
         if lang != st.source_language:
@@ -489,7 +496,7 @@ class SettingsPage(Page):
         first = {"use_subtitles": "subtitles", "ocr_fps": "subtitles", "vo_fallback": "mix",
                  "separate": "separate", "whisper_model": "transcribe", "source_language": "transcribe",
                  "detected_language": "transcribe", "glossary": "translate", "pause_split": "segment",
-                 "max_line": "segment", "speaker_threshold": "speakers", "max_speakers": "speakers",
+                 "max_line": "segment", "keep_songs": "segment", "speaker_threshold": "speakers", "max_speakers": "speakers",
                  "translator": "translate", "chars_per_second": "translate", "max_rate": "dub",
                  "match_level": "dub", "expressive": "dub", "dynamics": "dub", "keep_original_voice": "mix", "original_voice_db": "mix",
                  "no_separation_duck_db": "mix"}

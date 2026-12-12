@@ -254,6 +254,7 @@ class DubSettings:
     expressive_max: int = 25  # au plus N répliques par vidéo (environ 25 s de calcul chacune sans GPU)
     subtitles_only: bool = False  # sous-titres français seulement : pas de voix française (VOSTFR)
     vo_fallback: bool = True  # voix d'origine remise là où il n'y a pas de VF (jamais de trou)
+    keep_songs: bool = True  # passages chantés (génériques, chansons) repérés dans la voix : gardés en VO
     keep_original_shouts: bool = False  # cris courts sans sous-titre : voix d'origine gardée
     use_subtitles: bool = True  # texte pris dans les sous-titres existants (pistes, fichier, image) s'il y en a
     ocr_fps: float = 12.5  # images par seconde analysées pour les sous-titres incrustés
@@ -346,6 +347,7 @@ class Project:
     subs: SubtitleSource = field(default_factory=SubtitleSource)
     gaps: list = field(default_factory=list)  # passages parlés sans VF : [{start, end, state, text}]
     no_dub_ranges: list = field(default_factory=list)  # plages à ne pas doubler : [[début, fin], …]
+    songs: list = field(default_factory=list)  # passages chantés repérés (génériques, chansons) : [[début, fin], …]
     distinct: list = field(default_factory=list)  # paires de personnes déclarées différentes malgré des voix proches
     freed: list = field(default_factory=list)  # étapes dont les gros fichiers ont été supprimés (refaites sans rien
     # invalider si on retravaille le projet)
@@ -376,6 +378,7 @@ class Project:
             subs=SubtitleSource.from_dict(d.get("subs")),
             gaps=list(d.get("gaps", [])),
             no_dub_ranges=list(d.get("no_dub_ranges", [])),
+            songs=list(d.get("songs", [])),
             freed=list(d.get("freed", [])),
             distinct=list(d.get("distinct", [])),
         )

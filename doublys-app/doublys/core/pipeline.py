@@ -23,6 +23,7 @@ from typing import Callable
 import numpy as np
 
 from . import align, ai, audio, coverage, dubvoice, engines, media, mixer, ocr, refs, segment, speakers, subsources
+from . import songs as songs_lib
 from . import subtitles, timing
 from . import project as project_io
 from . import qc
@@ -425,7 +426,18 @@ def mark_songs(project: Project, lines: list[Line]) -> int:
         if any(float(a) <= ln.start and ln.end <= float(b) for a, b in project.no_dub_ranges):
             ln.no_dub, n = True, n + 1
     if not (project.settings.separate and wf(project, VOICE).exists() and wf(project, BACKGROUND).exists()):
+        project.songs = []
         return n
+    # chant repéré dans la voix isolée : notes tenues (génériques, chanson entendue dans l'épisode)
+    project.songs = []
+    if project.settings.keep_songs and wf(project, VOICE16).exists():
+        try:
+            project.songs = songs_lib.find_songs(wf(project, VOICE16))
+        except (OSError, ValueError) as exc:
+            log.warning("repérage des chansons impossible : %s", exc)
+        for ln in lines:
+            if not ln.no_dub and songs_lib.overlap_share(ln.start, ln.end, project.songs) >= songs_lib.LINE_SHARE:
+                ln.no_dub, n = True, n + 1
     music = []
     for ln in lines:
         v, vsr = refs.read_span(wf(project, VOICE), ln.start, ln.end)
@@ -459,6 +471,9 @@ def step_segment(project: Project, job: Job) -> str:
             ln.person_id = best.person_id
     project.lines = lines
     songs = mark_songs(project, lines)
+    for a, b in project.songs:
+        job.log(f"Chanson repérée de {int(a // 60)}:{int(a % 60):02d} à {int(b // 60)}:{int(b % 60):02d} : "
+                f"gardée en VO (réglage « Laisser les chansons en VO »)")
     if songs:
         job.log(f"{songs} réplique(s) chantée(s) ou en plage « ne pas doubler » : voix d'origine gardée")
     coverage.update(project)
@@ -744,7 +759,19 @@ def step_voices(project: Project, job: Job, only: list[str] | None = None) -> st
                 bg = refs.read_span(background, ln.start, ln.end)[0] if background is not None else np.zeros(0)
                 scores[ln.id] = refs.clean_score(v, bg, vsr, ln)
             target = out_dir / f"{person.id}.wav"
-            path, dur = refs.build_reference(voice, mine, target, person.reference_offset, scores)
+            try:
+                path, dur = refs.build_reference(voice, mine, target, person.reference_offset, scores)
+            except ValueError:
+                # aucune parole nette (voix isolée muette sur ses répliques) : voix de base au lieu d'un clone,
+                # la suite du doublage continue
+                person.reference = ""
+                if dubvoice.needs_reference(dubvoice.voice_mode(project, person)):
+                    kokoro = engines.get_engine("kokoro")
+                    person.voice_mode = "kokoro" if kokoro is not None and kokoro.is_ready() else "edge"
+                job.log(f"{person.name} : pas assez de parole nette pour copier sa voix ({len(mine)} réplique(s)) : "
+                        f"voix de base utilisée, à changer dans la page Personnes (fichier d'extrait, autre voix).")
+                job.progress((k + 1) / max(1, len(people)), person.name)
+                continue
             person.reference = project_io.relative(project, path)
             person.reference_source = "auto"
             ref = path
