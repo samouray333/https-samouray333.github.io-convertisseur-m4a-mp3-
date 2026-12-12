@@ -50,6 +50,14 @@ est aussi enregistré en `<vidéo> (EN, OCR).srt`, réutilisé si vous rouvrez l
 d'origine peuvent être **floutés** (ou couverts d'un bandeau) pendant qu'ils sont affichés, et les sous-titres
 français incrustés à la place (vidéo réencodée avec Media Foundation ou OpenH264).
 
+### Nouveautés 1.3.1 (testé sur un vrai épisode de sentai)
+
+- **Chansons gardées en VO** : génériques et chansons entendues dans l'épisode repérés au chant (notes tenues dans la
+  voix isolée) ; ils ne sont pas doublés et ne créent pas de personne. Réglage « Laisser les chansons en VO ».
+- Une personne sans parole nette n'arrête plus l'étape Voix : voix de base utilisée, signalée dans le journal.
+- Crédits de l'équipe de sous-titrage incrustés (« Translator: …, QC: … ») écartés.
+- Chemins de projet toujours absolus (moteurs lancés dans un autre dossier courant).
+
 ### Nouveautés 1.3
 
 - **Noms japonais bien prononcés** : « Proposer les noms propres » (Paramètres) ajoute aussi une prononciation
