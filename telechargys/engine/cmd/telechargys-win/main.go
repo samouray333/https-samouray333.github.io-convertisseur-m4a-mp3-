@@ -86,10 +86,10 @@ func main() {
 		cache, _ := os.UserCacheDir() // %LOCALAPPDATA%
 		app.wvData = filepath.Join(cache, "Telechargys", "WebView2")
 		if p, err := windows.KnownFolderPath(windows.FOLDERID_Downloads, 0); err == nil {
-			dlDir = filepath.Join(p, "Telechargys")
+			dlDir = p // Téléchargements : chaque catégorie y a son dossier (Vidéos, Musique, Livres...)
 		} else {
 			home, _ := os.UserHomeDir()
-			dlDir = filepath.Join(home, "Downloads", "Telechargys")
+			dlDir = filepath.Join(home, "Downloads")
 		}
 	}
 
@@ -115,7 +115,8 @@ func main() {
 	}
 	app.m, app.srv = m, srv
 	app.base = fmt.Sprintf("http://127.0.0.1:%d", srv.Port)
-	writeInstance(app.dataDir, srv.Port, m.Token)
+	core.WriteInstance(app.dataDir, srv.Port, m.Token)
+	registerNativeHost(app.dataDir, exeDir)
 	registerAUMID(app.dataDir)
 
 	// WebView2 (composant Microsoft présent sur Windows 11 et sur la plupart des Windows 10)
@@ -188,11 +189,6 @@ func main() {
 type instance struct {
 	Port  int    `json:"port"`
 	Token string `json:"token"`
-}
-
-func writeInstance(dir string, port int, token string) {
-	b, _ := json.Marshal(instance{port, token})
-	os.WriteFile(filepath.Join(dir, "instance.json"), b, 0o600)
 }
 
 func forward(dir string, urls []string) {

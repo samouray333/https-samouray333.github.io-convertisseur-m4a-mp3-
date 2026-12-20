@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -241,4 +242,40 @@ $x.LoadXml('` + strings.ReplaceAll(xml, "'", "''") + `')
 		b[2*i], b[2*i+1] = byte(v), byte(v>>8)
 	}
 	run("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", base64.StdEncoding.EncodeToString(b))
+}
+
+// ---------- extension du navigateur : enregistrement de l'hôte de messagerie native ----------
+
+// registerNativeHost déclare telechargys-host.exe auprès de Chrome, Edge, Brave, Chromium et Firefox (compte courant).
+// L'extension peut alors lancer Telechargys et s'y connecter sans demande d'autorisation, comme IDM.
+func registerNativeHost(dataDir, exeDir string) {
+	host := filepath.Join(exeDir, "telechargys-host.exe")
+	if _, err := os.Stat(host); err != nil {
+		return
+	}
+	write := func(name string, v any) string {
+		p := filepath.Join(dataDir, name)
+		b, _ := json.MarshalIndent(v, "", "  ")
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			return ""
+		}
+		return p
+	}
+	chrome := write("hote-chrome.json", core.ChromeHostManifest(host))
+	firefox := write("hote-firefox.json", core.FirefoxHostManifest(host))
+	set := func(path, value string) {
+		if value == "" {
+			return
+		}
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, path+`\`+core.NativeHostName, registry.SET_VALUE)
+		if err != nil {
+			return
+		}
+		k.SetStringValue("", value)
+		k.Close()
+	}
+	for _, browser := range []string{`Software\Google\Chrome`, `Software\Microsoft\Edge`, `Software\BraveSoftware\Brave-Browser`, `Software\Chromium`, `Software\Vivaldi`} {
+		set(browser+`\NativeMessagingHosts`, chrome)
+	}
+	set(`Software\Mozilla\NativeMessagingHosts`, firefox)
 }

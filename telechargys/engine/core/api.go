@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -192,6 +193,39 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, info)
 	case p[0] == "update" && len(p) == 2 && p[1] == "download" && r.Method == "POST":
 		res(m.DownloadUpdate())
+	case p[0] == "organize" && len(p) == 2 && p[1] == "plan":
+		plan, err := m.PlanOrganize(r.URL.Query().Get("dir"), 5*time.Second)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		m.mu.Lock()
+		dir := m.organizeDir()
+		m.mu.Unlock()
+		if q := r.URL.Query().Get("dir"); q != "" {
+			dir = q
+		}
+		_, undoErr := os.Stat(m.undoPath())
+		writeJSON(w, map[string]any{"dir": dir, "moves": plan, "canUndo": undoErr == nil})
+	case p[0] == "organize" && len(p) == 2 && p[1] == "apply" && r.Method == "POST":
+		var in struct {
+			Dir  string   `json:"dir"`
+			Only []string `json:"only"`
+		}
+		body(r, &in)
+		done, errs, err := m.ApplyOrganize(in.Dir, in.Only, 5*time.Second)
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]any{"moved": done, "errors": errs})
+	case p[0] == "organize" && len(p) == 2 && p[1] == "undo" && r.Method == "POST":
+		n, err := m.UndoOrganize()
+		if err != nil {
+			fail(w, 400, err)
+			return
+		}
+		writeJSON(w, map[string]int{"restored": n})
 	case p[0] == "stats":
 		writeJSON(w, m.StatsView())
 	case p[0] == "file" && len(p) == 2:

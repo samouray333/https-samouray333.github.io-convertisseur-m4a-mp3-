@@ -20,7 +20,7 @@ func main() {
 	home, _ := os.UserHomeDir()
 	cfg, _ := os.UserConfigDir()
 	data := flag.String("data", filepath.Join(cfg, "Telechargys"), "dossier des données")
-	dl := flag.String("downloads", filepath.Join(home, "Downloads", "Telechargys"), "dossier de téléchargement par défaut")
+	dl := flag.String("downloads", filepath.Join(home, "Downloads"), "dossier de téléchargement par défaut")
 	flag.Parse()
 	m, err := core.NewManager(*data, *dl, runtime.GOOS)
 	if err != nil {
@@ -33,6 +33,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	core.WriteInstance(*data, s.Port, m.Token)
 	json.NewEncoder(os.Stdout).Encode(map[string]any{"port": s.Port, "token": m.Token})
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)

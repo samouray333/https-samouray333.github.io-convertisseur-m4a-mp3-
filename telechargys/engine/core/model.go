@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const Version = "1.4.0"
+const Version = "1.5.0"
 
 // États d'un téléchargement.
 const (
@@ -183,6 +183,8 @@ type Settings struct {
 	PeerCode        string      `json:"peerCode"`        // son code
 	Accent          string      `json:"accent"`          // couleur du thème
 	Density         string      `json:"density"`         // comfort ou compact
+	AutoOrganize    bool        `json:"autoOrganize"`    // ranger tout seul les fichiers qui arrivent dans le dossier
+	OrganizeDir     string      `json:"organizeDir"`     // dossier rangé (vide = dossier de téléchargement)
 }
 
 const defaultUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -192,7 +194,7 @@ func defaultSettings(dir string) Settings {
 		DownloadDir: dir, MaxConn: 8, Retries: 10, RetryWaitSec: 3, TimeoutSec: 30,
 		UserAgent: defaultUA, AutoResume: false, ShowAddDialog: true, ClipboardWatch: true,
 		CaptureExts: []string{"zip", "rar", "7z", "gz", "bz2", "xz", "tar", "iso", "img", "exe", "msi", "apk", "dmg", "deb", "rpm",
-			"mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v", "mpg", "mpeg", "ts", "m3u8", "mpd",
+			"mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v", "mpg", "mpeg", "ts", "m3u8", "mpd", "epub", "mobi", "azw3", "cbz", "cbr", "djvu",
 			"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "bin", "torrent"},
 		CaptureMinKB: 0, NotifyDone: true, SoundDone: true, Theme: "auto", OnDuplicate: "rename",
 		HLSToMP4: true, HLSConn: 6, MinimizeToTray: true,
@@ -202,12 +204,13 @@ func defaultSettings(dir string) Settings {
 
 func defaultCategories() []Category {
 	return []Category{
-		{ID: "video", Name: "Vidéos", Dir: "Vidéos", Exts: []string{"mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v", "mpg", "mpeg", "3gp", "ts", "m3u8", "mpd"}},
-		{ID: "music", Name: "Musique", Dir: "Musique", Exts: []string{"mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "wma", "aiff"}},
-		{ID: "archive", Name: "Archives", Dir: "Archives", Exts: []string{"zip", "rar", "7z", "gz", "bz2", "xz", "tar", "tgz", "iso", "img", "cab"}},
-		{ID: "program", Name: "Programmes", Dir: "Programmes", Exts: []string{"exe", "msi", "apk", "dmg", "deb", "rpm", "appimage", "bat", "jar", "xapk"}},
-		{ID: "document", Name: "Documents", Dir: "Documents", Exts: []string{"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "txt", "epub", "csv", "rtf"}},
-		{ID: "image", Name: "Images", Dir: "Images", Exts: []string{"jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "tif", "tiff", "heic"}},
+		{ID: "document", Name: "Documents", Dir: "Documents", Exts: []string{"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "txt", "csv", "rtf", "md", "pages", "numbers", "key"}},
+		{ID: "video", Name: "Vidéos", Dir: "Vidéos", Exts: []string{"mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "m4v", "mpg", "mpeg", "3gp", "ts", "m3u8", "mpd", "vob", "ogv"}},
+		{ID: "music", Name: "Musique", Dir: "Musique", Exts: []string{"mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "wma", "aiff", "alac", "mid", "midi"}},
+		{ID: "archive", Name: "Compressés", Dir: "Compressés", Exts: []string{"zip", "rar", "7z", "gz", "bz2", "xz", "tar", "tgz", "tbz2", "txz", "zst", "lz", "lzma", "iso", "img", "cab"}},
+		{ID: "books", Name: "Livres", Dir: "Livres", Exts: append([]string(nil), bookExts...)},
+		{ID: "program", Name: "Logiciels", Dir: "Logiciels", Exts: []string{"exe", "msi", "msix", "appx", "apk", "xapk", "apks", "dmg", "pkg", "deb", "rpm", "appimage", "bat", "jar"}},
+		{ID: "image", Name: "Images", Dir: "Images", Exts: []string{"jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "tif", "tiff", "heic", "avif", "ico", "raw", "psd"}},
 		{ID: "other", Name: "Autres", Dir: "", Exts: nil},
 	}
 }

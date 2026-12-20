@@ -29,6 +29,7 @@ type persisted struct {
 	Queues     []*Queue    `json:"queues"`
 	Downloads  []*Download `json:"downloads"`
 	Stats      Stats       `json:"stats"`
+	Layout     int         `json:"layout"`
 }
 
 // Manager : cœur de l'application.
@@ -74,18 +75,22 @@ func NewManager(dataDir, defaultDownloadDir, platform string) (*Manager, error) 
 	m.S = defaultSettings(defaultDownloadDir)
 	m.Cats = defaultCategories()
 	m.Queues = defaultQueues()
+	oldLayout := layoutVersion // installation neuve : déjà au bon format
 	if b, err := os.ReadFile(m.statePath()); err == nil {
 		var p persisted
 		p.Settings = m.S
 		if err := json.Unmarshal(b, &p); err == nil {
 			m.loadPersisted(&p)
+			oldLayout = p.Layout
 		} else if b2, err2 := os.ReadFile(m.statePath() + ".bak"); err2 == nil {
 			p = persisted{Settings: m.S}
 			if json.Unmarshal(b2, &p) == nil {
 				m.loadPersisted(&p)
+				oldLayout = p.Layout
 			}
 		}
 	}
+	m.migrateLayout(defaultDownloadDir, oldLayout)
 	if m.Token == "" {
 		m.Token = newToken()
 	}
@@ -323,6 +328,9 @@ func (m *Manager) loop() {
 		if totalSpeed > m.stats.PeakSpeed {
 			m.stats.PeakSpeed = totalSpeed
 		}
+		if n%20 == 10 { // toutes les 10 s
+			go m.autoOrganize()
+		}
 		if n == 40 || n%172800 == 40 { // 20 s après le lancement, puis une fois par jour
 			go m.autoCheckUpdate()
 		}
@@ -344,7 +352,7 @@ func (m *Manager) loop() {
 }
 
 func (m *Manager) marshalState() []byte {
-	p := persisted{Token: m.Token, Settings: m.S, Categories: m.Cats, Queues: m.Queues, Stats: m.stats}
+	p := persisted{Token: m.Token, Settings: m.S, Categories: m.Cats, Queues: m.Queues, Stats: m.stats, Layout: layoutVersion}
 	for _, d := range m.dls {
 		p.Downloads = append(p.Downloads, m.snap(d))
 	}
