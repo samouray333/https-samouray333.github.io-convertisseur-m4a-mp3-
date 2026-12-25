@@ -1,9 +1,9 @@
-# Vocalys 1.0.0
+# Vocalys 1.1.0
 
-Plugin VST3 de mixage de voix : 12 effets, autotune, détection de tonalité, 26 préréglages et analyse de la voix.
+Plugin VST3 de mixage de voix : 12 effets, autotune, détection de tonalité, 105 préréglages et analyse de la voix.
 
 ## Installer (Windows 64 bits)
-Ferme ton logiciel de musique, puis lance `Vocalys-Setup-1.0.0.exe`. Windows peut afficher « Éditeur inconnu », car l'installateur n'est pas signé.
+Ferme ton logiciel de musique, puis lance `Vocalys-Setup-1.1.0.exe`. Windows peut afficher « Éditeur inconnu », car l'installateur n'est pas signé.
 Sans installateur : copie le dossier `Vocalys.vst3` dans `C:\Program Files\Common Files\VST3`.
 Relance ensuite la recherche de plugins dans ton logiciel.
 
@@ -13,6 +13,8 @@ Relance ensuite la recherche de plugins dans ton logiciel.
 3. Clique sur **Analyser ma voix** pendant la lecture, puis applique ce qui te convient.
 4. Choisis un préréglage et ajuste en mode **Simple**. En mode **Avancé**, le voyant allume un effet, et glisser une carte change l'ordre.
 5. Active **Direct** pour t'enregistrer en t'écoutant.
+
+Les préréglages « Façon … » (33 voix principales et 33 ad-libs) sont des réglages originaux inspirés d'un style. Les noms sont indicatifs : aucun lien avec les artistes, ni avec Muze.
 
 « Écoute du beat » ne fonctionne pas si le logiciel isole chaque plugin dans un processus séparé : règle alors la tonalité à la main.
 

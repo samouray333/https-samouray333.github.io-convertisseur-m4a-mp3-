@@ -230,11 +230,13 @@ void VocalysEditor::timerCallback()
 void VocalysEditor::step (int d) { factory = (factory + d + numPresets) % numPresets; p.loadFactory (factory); body.repaint(); }
 void VocalysEditor::presetMenu()
 {
-    juce::PopupMenu m; m.setLookAndFeel (&look); const char* cat = ""; juce::PopupMenu sub;
-    for (int i = 0; i <= numPresets; ++i)
+    juce::PopupMenu m; m.setLookAndFeel (&look); juce::StringArray cats;
+    for (const auto& x : presets) cats.addIfNotAlreadyThere (u8 (x.cat));
+    for (const auto& c : cats)
     {
-        if (i == numPresets || juce::String::fromUTF8 (presets[i].cat) != u8 (cat)) { if (*cat) m.addSubMenu (u8 (cat), sub); sub.clear(); if (i == numPresets) break; cat = presets[i].cat; }
-        sub.addItem (i + 1, u8 (presets[i].name), true, u8 (presets[i].name) == p.presetName);
+        juce::PopupMenu sub; bool here = false;
+        for (int i = 0; i < numPresets; ++i) if (u8 (presets[i].cat) == c) { const bool on = u8 (presets[i].name) == p.presetName; here = here || on; sub.addItem (i + 1, u8 (presets[i].name), true, on); }
+        m.addSubMenu (c, sub, true, nullptr, here);
     }
     auto files = VocalysProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.vocalys"); files.sort(); juce::PopupMenu mine;
     for (int i = 0; i < files.size(); ++i) mine.addItem (1001 + i, files[i].getFileNameWithoutExtension());

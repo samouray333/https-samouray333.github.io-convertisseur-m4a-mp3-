@@ -91,6 +91,7 @@ int main()
         }
     }
     {
+        for (int i = 0; i < numPresets; ++i) for (int j = 0; j < i; ++j) if (! std::strcmp (presets[i].name, presets[j].name)) CHECK (false, "nom en double : %s", presets[i].name);
         int unk = 0; float lo = 99, hi = -99; const V src = voice (190, 2, 48000);
         for (const auto& p : presets)
         {
