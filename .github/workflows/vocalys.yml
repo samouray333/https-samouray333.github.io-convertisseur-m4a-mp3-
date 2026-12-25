@@ -1,0 +1,35 @@
+name: Vocalys Windows
+on:
+  push:
+    paths: ['vocalys/**', '.github/workflows/vocalys.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults: { run: { shell: bash, working-directory: vocalys } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - run: cmake --build build --config Release --parallel 4 --target engine_test plugin_test Vocalys_VST3 Vocalys_Standalone
+      - name: Tests du moteur et du plugin
+        run: |
+          build/Release/engine_test.exe
+          build/plugin_test_artefacts/Release/plugin_test.exe captures
+      - name: Validation du VST3 (pluginval, niveau 10)
+        run: |
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+          7z x -y pv.zip > /dev/null
+          ./pluginval.exe --strictness-level 10 --validate-in-process --validate build/Vocalys_artefacts/Release/VST3/Vocalys.vst3
+      - name: Installateur
+        run: |
+          mkdir -p out && cp -r build/Vocalys_artefacts/Release/VST3/Vocalys.vst3 out/ && cp build/Vocalys_artefacts/Release/Standalone/Vocalys.exe out/
+          test -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" || choco install innosetup -y --no-progress
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" installer/vocalys.iss
+          cp LISEZMOI.md out/
+      - uses: actions/upload-artifact@v4
+        with: { name: Vocalys-Windows, path: vocalys/out }
+      - uses: actions/upload-artifact@v4
+        with: { name: captures, path: vocalys/captures }
