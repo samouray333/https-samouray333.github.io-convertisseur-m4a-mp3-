@@ -12,20 +12,22 @@ jobs:
     defaults: { run: { shell: bash, working-directory: vocalys } }
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
-      - run: cmake --build build --config Release --parallel 4 --target engine_test plugin_test Vocalys_VST3 Vocalys_Standalone
+      # Dossiers courts : le nom du dépôt dépasse la limite de longueur des chemins Windows
+      - run: git clone -q --depth 1 -b 8.0.10 https://github.com/juce-framework/JUCE.git /c/j
+      - run: cmake -S . -B C:/v -G "Visual Studio 17 2022" -A x64 -DJUCE_DIR=C:/j
+      - run: cmake --build C:/v --config Release --parallel 4 --target engine_test plugin_test Vocalys_VST3 Vocalys_Standalone
       - name: Tests du moteur et du plugin
         run: |
-          build/Release/engine_test.exe
-          build/plugin_test_artefacts/Release/plugin_test.exe captures
+          C:/v/Release/engine_test.exe
+          C:/v/plugin_test_artefacts/Release/plugin_test.exe captures
       - name: Validation du VST3 (pluginval, niveau 10)
         run: |
           curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           7z x -y pv.zip > /dev/null
-          ./pluginval.exe --strictness-level 10 --validate-in-process --validate build/Vocalys_artefacts/Release/VST3/Vocalys.vst3
+          ./pluginval.exe --strictness-level 10 --validate-in-process --validate C:/v/Vocalys_artefacts/Release/VST3/Vocalys.vst3
       - name: Installateur
         run: |
-          mkdir -p out && cp -r build/Vocalys_artefacts/Release/VST3/Vocalys.vst3 out/ && cp build/Vocalys_artefacts/Release/Standalone/Vocalys.exe out/
+          mkdir -p out && cp -r C:/v/Vocalys_artefacts/Release/VST3/Vocalys.vst3 out/ && cp C:/v/Vocalys_artefacts/Release/Standalone/Vocalys.exe out/
           test -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" || choco install innosetup -y --no-progress
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" installer/vocalys.iss
           cp LISEZMOI.md out/
