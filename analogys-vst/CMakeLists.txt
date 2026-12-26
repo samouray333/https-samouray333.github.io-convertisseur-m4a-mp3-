@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.15)
+project(Analogys VERSION 1.0.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(DPF_DIR "${CMAKE_SOURCE_DIR}/dpf" CACHE PATH "Dossier de DPF")
+add_subdirectory(${DPF_DIR} dpf)
+set(ENGINE src/Engine.cpp src/FxTape.cpp src/FxPress.cpp src/FxSpace.cpp src/FxClip.cpp)
+set_source_files_properties(${ENGINE} PROPERTIES COMPILE_OPTIONS "-fno-lifetime-dse;-fno-fast-math;-w")
+dpf_add_plugin(Analogys TARGETS vst3 UI_TYPE opengl
+  FILES_DSP src/Plugin.cpp ${ENGINE}
+  FILES_UI src/UI.cpp)
+target_include_directories(Analogys PUBLIC src)
+add_executable(test_engine tests/test_engine.cpp ${ENGINE})
+target_include_directories(test_engine PRIVATE src)
