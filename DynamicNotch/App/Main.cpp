@@ -5,8 +5,8 @@ using theme::fr;
 
 /*  Ligne de commande (sans interface) :
       DynamicNotch.exe fichier.wav                        ouvre le fichier
-      DynamicNotch.exe --render entree sortie.wav [options]
-          --auto  --comb  --bits 16|24|32  --max dB  --threshold dB  --slope x  --q-narrow x  --q-wide x
+      DynamicNotch.exe --render entree sortie.wav|.flac [options]
+          --auto  --comb  --manual Hz:dB,Hz:dB  --patience s  --smooth dB  --bits 16|24|32  --max dB  --threshold dB  --slope x  --q-narrow x  --q-wide x
           --envelope ms  --fmin Hz  --fmax Hz  --step Hz  --gain dB  --link  --log rapport.txt
       DynamicNotch.exe --screenshot image.png [fichier]   capture de l'interface (tests)  */
 class DynamicNotchApplication : public JUCEApplication
@@ -95,10 +95,21 @@ private:
         const std::pair<const char*, float*> numbers[] = {
             { "--max", &p.maxReductionDb }, { "--threshold", &p.thresholdDb }, { "--slope", &p.slope },
             { "--q-narrow", &p.qNarrow }, { "--q-wide", &p.qWide }, { "--envelope", &p.envelopeMs },
-            { "--fmin", &p.fmin }, { "--fmax", &p.fmax }, { "--step", &p.step }, { "--gain", &p.outputGainDb } };
+            { "--fmin", &p.fmin }, { "--fmax", &p.fmax }, { "--step", &p.step }, { "--gain", &p.outputGainDb },
+            { "--patience", &p.patienceSec }, { "--smooth", &p.smoothDb } };
         for (auto& [name, target] : numbers)
             if (const auto v = value (name); v.isNotEmpty())
                 *target = v.getFloatValue();
+        if (args.contains ("--manual"))
+        {
+            p.mode = DynamicNotchCore::modeManual;
+            const auto items = StringArray::fromTokens (value ("--manual"), ",", {});
+            for (int i = 0; i < jmin (items.size(), DynamicNotchCore::maxManual); ++i)
+            {
+                p.manualHz[(size_t) i]    = items[i].upToFirstOccurrenceOf (":", false, false).getFloatValue();
+                p.manualMaxDb[(size_t) i] = items[i].contains (":") ? items[i].fromFirstOccurrenceOf (":", false, false).getFloatValue() : p.maxReductionDb;
+            }
+        }
         const int bits = args.contains ("--bits") ? value ("--bits").getIntValue() : 24;
 
         if (args.size() < at + 3)
@@ -138,7 +149,7 @@ private:
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent (settings, openAudioDevice), true);
             setResizable (true, false);
-            setResizeLimits (932, 700, 2400, 1600);
+            setResizeLimits (1052, 720, 2400, 1600);
             centreWithSize (getWidth(), getHeight());
             if (openAudioDevice)
                 restoreWindowStateFromString (settings.getValue ("window"));
@@ -147,6 +158,14 @@ private:
         }
 
         ~Window() override { settings.setValue ("window", getWindowStateAsString()); }
+
+        // Au lancement, la fenêtre reçoit le clavier après sa création : sans ceci, Espace reste muet jusqu'au premier clic.
+        void activeWindowStatusChanged() override
+        {
+            DocumentWindow::activeWindowStatusChanged();
+            if (isActiveWindow() && getContentComponent() != nullptr)
+                content().grabKeyboardFocus();
+        }
 
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
         MainComponent& content() { return *static_cast<MainComponent*> (getContentComponent()); }

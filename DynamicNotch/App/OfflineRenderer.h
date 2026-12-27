@@ -1,6 +1,6 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
-#include "DynamicNotchCore.h"
+#include "DynamicNotchEngine.h"
 
 /** Traite un fichier entier, sans interface ni périphérique audio. */
 struct OfflineRenderer
@@ -17,7 +17,7 @@ struct OfflineRenderer
         bool ok() const { return error.isEmpty() && ! cancelled; }
     };
 
-    /** bits : 16 (avec dither), 24 ou 32 (flottant). progress reçoit 0..1 et renvoie false pour annuler. */
+    /** Format selon l'extension de sortie : .flac, sinon WAV. bits : 16 (avec dither), 24 ou 32 (flottant). progress reçoit 0..1 et renvoie false pour annuler. */
     static Result render (juce::AudioFormatManager&, const juce::File& input, const juce::File& output,
                           DynamicNotchCore::Params, int bits, const std::function<bool (double)>& progress);
 };

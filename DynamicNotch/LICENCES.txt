@@ -6,4 +6,6 @@ fourni avec chaque version (DynamicNotch-Source-x.y.z.zip) et dans le dépôt Gi
 
 Composants inclus dans JUCE : SDK VST3 (Steinberg, MIT), FLAC et Ogg Vorbis (Xiph.Org, BSD),
 HarfBuzz (Old MIT), SheenBidi (Apache 2.0), zlib et pnglib (zlib), jpeglib (Independent JPEG Group).
+Pilotes ASIO de l'application : SDK ASIO (c) Steinberg Media Technologies GmbH, utilisé ici sous GPLv3.
+Une version vendue en code fermé demande l'accord de licence ASIO de Steinberg, ou de retirer JUCE_ASIO=1.
 VST est une marque de Steinberg Media Technologies GmbH.

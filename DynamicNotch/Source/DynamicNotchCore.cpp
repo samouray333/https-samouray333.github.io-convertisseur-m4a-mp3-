@@ -31,6 +31,10 @@ DynamicNotchCore::Params DynamicNotchCore::sanitise (Params p)
     p.fmax           = limit (p.fmax,           20.0f,  96000.0f, d.fmax);
     p.step           = limit (p.step,           1.0f,   20000.0f, d.step);
     p.outputGainDb   = limit (p.outputGainDb,  -100.0f, 24.0f,    d.outputGainDb);
+    p.patienceSec    = limit (p.patienceSec,    0.0f,   60.0f,    d.patienceSec);
+    p.smoothDb       = limit (p.smoothDb,       0.0f,   24.0f,    d.smoothDb);
+    for (auto& f : p.manualHz)    f = std::isfinite (f) && f >= 20.0f ? std::min (f, 96000.0f) : 0.0f;
+    for (auto& m : p.manualMaxDb) m = limit (m, 0.0f, 60.0f, 3.0f);
     return p;
 }
 
@@ -53,6 +57,7 @@ void DynamicNotchCore::reset()
     controlCounter = 0;
     mix  = params.enabled ? 1.0 : 0.0;
     deltaMix = params.delta ? 1.0 : 0.0;
+    soloMix = 0.0;
     gain = gainTarget;
 }
 
@@ -73,7 +78,9 @@ void DynamicNotchCore::setParams (const Params& raw)
     envCoef    = 1.0 - std::exp (-1.0 / (params.envelopeMs * 0.001 * sr));
     gainTarget = std::pow (10.0, params.outputGainDb / 20.0);
 
-    if (rebuild && params.mode == modeAuto && autoReady)
+    if (params.mode == modeManual && ! rebuild)
+        placeManualBands();
+    else if (rebuild && params.mode == modeAuto && autoReady)
     {
         for (size_t i = 0; i < (size_t) numBands; ++i)      // les pics trouvés restent en place
             designBand (i);
@@ -89,10 +96,11 @@ void DynamicNotchCore::rebuildBands()
     const double top = 0.49 * sr;    // au-delà, le filtre n'a plus de sens (Nyquist)
     int count = 0;
 
-    if (params.mode == modeAuto)
+    if (params.mode == modeAuto || params.mode == modeManual)
     {
         freq.fill (0.0);
         weakFor.fill (0);
+        age.fill (0);
         finder.reset();
         clearBands (0, maxBands);
     }
@@ -103,9 +111,14 @@ void DynamicNotchCore::rebuildBands()
             freq[(size_t) count++] = f;
     };
 
-    if (params.mode == modeAuto)
+    if (params.mode == modeAuto || params.mode == modeManual)
     {
-        count = PeakFinder::maxPeaks;      // emplacements, remplis par placeAutoBands()
+        count = PeakFinder::maxPeaks;      // emplacements, remplis par placeAutoBands() ou placeManualBands()
+    }
+    else if (params.mode == modeWide)
+    {
+        for (int i = 0; i < 38; ++i)       // 200 Hz à 14,4 kHz, par sixièmes d'octave
+            add (200.0 * std::pow (2.0, i / 6.0));
     }
     else if (params.mode == 0)
     {
@@ -131,6 +144,8 @@ void DynamicNotchCore::rebuildBands()
 
     numBands = count;
     shownBands.store (count, std::memory_order_relaxed);
+    if (params.mode == modeManual)
+        placeManualBands();
     updateOverlap();
 }
 
@@ -173,6 +188,30 @@ void DynamicNotchCore::updateOverlap()
     }
 }
 
+void DynamicNotchCore::placeManualBands()
+{
+    bool changed = false;
+    for (size_t i = 0; i < (size_t) maxManual; ++i)
+    {
+        const double f = params.manualHz[i] < 0.49 * sr ? (double) params.manualHz[i] : 0.0;
+        if (f == freq[i])
+            continue;
+        if (freq[i] <= 0.0)
+            clearBands ((int) i, (int) i + 1);
+        freq[i] = f;
+        designBand (i);
+        changed = true;
+    }
+    if (changed)
+        updateOverlap();
+}
+
+bool DynamicNotchCore::isLive (size_t i) const
+{
+    return freq[i] > 0.0 && (params.mode != modeAuto
+        || (weakFor[i] < releaseAfter && age[i] * finder.secondsPerAnalysis() >= params.patienceSec));
+}
+
 void DynamicNotchCore::placeAutoBands()
 {
     constexpr double startDb = 10.0, keepDb = 6.0;      // hystérésis : une bande ne clignote pas
@@ -188,6 +227,7 @@ void DynamicNotchCore::placeAutoBands()
         if (freq[i] <= 0.0)
             continue;
 
+        ++age[i];
         const double reach = std::max (3.0 * finder.binWidth(), freq[i] * 0.004);
         int best = -1;
         for (int p = 0; p < finder.numPeaks(); ++p)
@@ -231,6 +271,7 @@ void DynamicNotchCore::placeAutoBands()
 
         freq[slot] = f;
         weakFor[slot] = 0;
+        age[slot] = 0;
         designBand (slot);
         clearBands ((int) slot, (int) slot + 1);
     }
@@ -246,7 +287,6 @@ void DynamicNotchCore::restartKeepingPeaks()
 void DynamicNotchCore::updateGains()
 {
     const double offsetDb = 10.0 * std::log10 (params.qNarrow / params.qWide);
-    const double maxRed = params.maxReductionDb;
 
     for (int ch = 0; ch < numChannels; ++ch)
     {
@@ -255,8 +295,8 @@ void DynamicNotchCore::updateGains()
         {
             double red = 0.0;
 
-            const bool live = freq[i] > 0.0 && (params.mode != modeAuto || weakFor[i] < releaseAfter);
-            if (live && c.envN[i] + c.envW[i] > 1.0e-12)       // -120 dBFS : silence, on ne touche à rien
+            const double maxRed = params.mode == modeManual ? params.manualMaxDb[i] : params.maxReductionDb;
+            if (isLive (i) && c.envN[i] + c.envW[i] > 1.0e-12)       // -120 dBFS : silence, on ne touche à rien
             {
                 const double excess = 10.0 * std::log10 ((c.envN[i] + 1.0e-18) / (c.envW[i] + 1.0e-18)) + offsetDb;
                 red = std::clamp (excess - params.thresholdDb, 0.0, maxRed);
@@ -289,6 +329,10 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
 
     const double mixTarget = params.enabled ? 1.0 : 0.0;
     const double deltaTarget = params.delta ? 1.0 : 0.0;
+    const bool solo = params.soloBand >= 0 && params.soloBand < numBands && freq[(size_t) params.soloBand] > 0.0;
+    const double soloTarget = solo ? 1.0 : 0.0;
+    if (solo)
+        soloIndex = (size_t) params.soloBand;
 
     if (mix == 0.0 && mixTarget == 0.0)            // bypass établi : copie exacte
     {
@@ -298,12 +342,14 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
         clearBands (0, numBands);
         gain = gainTarget;
         deltaMix = deltaTarget;
+        soloMix = 0.0;
         publishMeters (false);
         return;
     }
 
     const auto nb = (size_t) numBands;
     Lane sub;
+    std::array<double, maxChannels> soloPrevious {};
 
     const bool automatic = params.mode == modeAuto;
 
@@ -325,6 +371,7 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
 
         mix = mixTarget > mix ? std::min (1.0, mix + mixStep) : std::max (mixTarget, mix - mixStep);
         deltaMix = deltaTarget > deltaMix ? std::min (1.0, deltaMix + mixStep) : std::max (deltaTarget, deltaMix - mixStep);
+        soloMix = soloTarget > soloMix ? std::min (1.0, soloMix + mixStep) : std::max (soloTarget, soloMix - mixStep);
         gain += gainCoef * (gainTarget - gain);
         if (std::abs (gainTarget - gain) < 1.0e-7)
             gain = gainTarget;
@@ -335,6 +382,7 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
             const float dry = in[ch][s];
             const double x = std::isfinite (dry) ? (double) dry : 0.0;
 
+            soloPrevious[(size_t) ch] = c.ns1[soloIndex];       // état avant : redonne la sortie du filtre
             for (size_t i = 0; i < nb; ++i)        // boucle vectorisable, sans dépendance entre bandes
             {
                 const double n3 = x - c.ns2[i];
@@ -357,12 +405,14 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
                 sub[i]     = c.g[i] * yn;
             }
 
+            const double alone = soloMix > 0.0 ? narrow.k[soloIndex] * 0.5 * (c.ns1[soloIndex] + soloPrevious[(size_t) ch]) : 0.0;
             double removed = 0.0;
             for (size_t i = 0; i < nb; ++i)
                 removed += sub[i];
 
             double y = x - removed;
             y += deltaMix * (removed - y);
+            y += soloMix * (alone - y);
 
             out[ch][s] = (float) (x + mix * (y * gain - x));
         }

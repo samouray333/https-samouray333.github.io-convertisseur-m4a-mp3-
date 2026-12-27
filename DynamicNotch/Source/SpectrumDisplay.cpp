@@ -5,7 +5,7 @@ using theme::fr;
 
 namespace
 {
-    constexpr float minHz = 1000.0f, maxHz = 20000.0f, topDb = -20.0f, bottomDb = -120.0f;
+    constexpr float minHz = 100.0f, maxHz = 20000.0f, topDb = -20.0f, bottomDb = -120.0f;
 }
 
 SpectrumDisplay::SpectrumDisplay (DynamicNotchProcessor& p) : proc (p)
@@ -17,7 +17,128 @@ SpectrumDisplay::SpectrumDisplay (DynamicNotchProcessor& p) : proc (p)
     startTimerHz (30);
 }
 
-SpectrumDisplay::~SpectrumDisplay() { proc.tap.active = false; }
+SpectrumDisplay::~SpectrumDisplay() { proc.tap.active = false; proc.soloBand = -1; }
+
+//==============================================================================
+Rectangle<float> SpectrumDisplay::plotArea() const
+{
+    auto area = getLocalBounds().toFloat().reduced (12.0f, 8.0f);
+    area.removeFromBottom (18.0f);
+    area.removeFromLeft (44.0f);
+    area.removeFromTop (22.0f);
+    area.removeFromBottom (8.0f);
+    return area;
+}
+
+float SpectrumDisplay::xForHz (float hz) const
+{
+    const auto area = plotArea();
+    return area.getX() + area.getWidth() * std::log (hz / minHz) / std::log (maxHz / minHz);
+}
+
+float SpectrumDisplay::hzForX (float x) const
+{
+    const auto area = plotArea();
+    return jlimit (minHz, maxHz, minHz * std::pow (maxHz / minHz, (x - area.getX()) / area.getWidth()));
+}
+
+float SpectrumDisplay::reductionScale() const
+{
+    const auto p = proc.getCoreParams();
+    return p.mode == DynamicNotchCore::modeManual ? 12.0f : jmax (1.0f, p.maxReductionDb, p.smoothDb);
+}
+
+// En manuel, on lit les réglages et non le moteur : l'écran répond même quand le DAW est à l'arrêt.
+int SpectrumDisplay::numShownBands() const
+{
+    return proc.getCoreParams().mode == DynamicNotchCore::modeManual ? DynamicNotchCore::maxManual : proc.getCore().getNumBands();
+}
+
+float SpectrumDisplay::shownBandHz (int i) const
+{
+    const auto p = proc.getCoreParams();
+    return p.mode == DynamicNotchCore::modeManual ? p.manualHz[(size_t) i] : proc.getCore().getBandFrequency (i);
+}
+
+int SpectrumDisplay::bandAt (Point<float> pos) const
+{
+    if (! plotArea().expanded (6.0f).contains (pos))
+        return -1;
+    int best = -1;
+    float distance = 8.0f;
+    for (int i = 0; i < numShownBands(); ++i)
+        if (const float f = shownBandHz (i); f > 0.0f && std::abs (xForHz (f) - pos.x) < distance)
+        {
+            distance = std::abs (xForHz (f) - pos.x);
+            best = i;
+        }
+    return best;
+}
+
+void SpectrumDisplay::mouseMove (const MouseEvent& e)
+{
+    hovered = bandAt (e.position);
+    setMouseCursor (hovered >= 0 && proc.getCoreParams().mode == DynamicNotchCore::modeManual ? MouseCursor::UpDownLeftRightResizeCursor
+                                                                                               : MouseCursor::NormalCursor);
+}
+
+void SpectrumDisplay::mouseDown (const MouseEvent& e)
+{
+    const int band = bandAt (e.position);
+    if (e.mods.isPopupMenu())
+    {
+        proc.soloBand = band;
+        return;
+    }
+    if (band >= 0 && proc.getCoreParams().mode == DynamicNotchCore::modeManual)
+    {
+        dragged = band;
+        proc.undo.beginNewTransaction();
+    }
+}
+
+void SpectrumDisplay::mouseDrag (const MouseEvent& e)
+{
+    if (dragged < 0 || dragged >= DynamicNotchCore::maxManual || e.getDistanceFromDragStart() < 3)
+        return;
+    auto bands = proc.getManualBands();
+    const auto area = plotArea();
+    bands[(size_t) dragged].hz    = hzForX (e.position.x);
+    bands[(size_t) dragged].maxDb = jlimit (0.0f, 12.0f, 12.0f * (e.position.y - area.getY()) / (area.getHeight() * 0.5f));
+    proc.setManualBands (bands);
+    hovered = dragged;
+}
+
+void SpectrumDisplay::mouseUp (const MouseEvent&)
+{
+    proc.soloBand = -1;
+    dragged = -1;
+}
+
+void SpectrumDisplay::mouseDoubleClick (const MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || ! plotArea().contains (e.position))
+        return;
+    if (proc.getCoreParams().mode != DynamicNotchCore::modeManual)
+        proc.freezeBands();                    // garde ce qui était en place, puis on modifie
+
+    auto bands = proc.getManualBands();
+    const float hz = hzForX (e.position.x);
+    int target = -1, freeSlot = -1;
+    for (int i = 0; i < (int) bands.size(); ++i)
+    {
+        const auto& b = bands[(size_t) i];
+        if (b.hz <= 0.0f)                                       { if (freeSlot < 0) freeSlot = i; }
+        else if (std::abs (xForHz (b.hz) - e.position.x) < 8.0f)  target = i;
+    }
+    if (target >= 0)        bands[(size_t) target] = {};
+    else if (freeSlot >= 0) bands[(size_t) freeSlot] = { hz, jmax (3.0f, proc.getCoreParams().maxReductionDb) };
+    dragged = -1;
+    proc.undo.beginNewTransaction();
+    proc.setManualBands (bands);
+}
+
+//==============================================================================
 
 void SpectrumDisplay::readTap()
 {
@@ -95,30 +216,29 @@ void SpectrumDisplay::timerCallback()
         const float now = core.getBandReductionDb (i);
         s = now > s ? now : jmax (now, s * 0.85f);     // montée directe, retombée douce
     }
+    const auto& wide = proc.getWide();
+    for (int i = 0; i < wide.getNumBands(); ++i)
+        wideShown[(size_t) i] += 0.3f * (wide.getBandReductionDb (i) - wideShown[(size_t) i]);
     repaint();
 }
 
 void SpectrumDisplay::paint (Graphics& g)
 {
     g.fillAll (theme::panel);
-    auto area = getLocalBounds().toFloat().reduced (12.0f, 8.0f);
-    auto axis = area.removeFromBottom (18.0f);
-    area.removeFromLeft (44.0f);
-    area.removeFromTop (22.0f);
-    area.removeFromBottom (8.0f);
-
+    const auto area = plotArea();
+    const auto axis = Rectangle<float> (area.getX() - 44.0f, area.getBottom() + 8.0f, area.getWidth() + 44.0f, 18.0f);
     const auto p = proc.getCoreParams();
-    const float scale = jmax (1.0f, p.maxReductionDb);
-    auto xFor = [&] (float f) { return area.getX() + area.getWidth() * std::log (f / minHz) / std::log (maxHz / minHz); };
+    const float scale = reductionScale();
+    auto xFor = [this] (float f) { return xForHz (f); };
 
     g.setFont (theme::font (12.0f));
-    for (float f : { 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f })
+    for (float f : { 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f })
     {
         const float x = xFor (f);
         g.setColour (theme::outline);
         g.drawVerticalLine (roundToInt (x), area.getY(), area.getBottom());
         g.setColour (theme::dim);
-        g.drawText (String (roundToInt (f / 1000.0f)) + " kHz",
+        g.drawText (f < 1000.0f ? String (roundToInt (f)) + " Hz" : String (roundToInt (f / 1000.0f)) + " kHz",
                     Rectangle<float> (jmin (x - 25.0f, axis.getRight() - 50.0f), axis.getY(), 50.0f, axis.getHeight()),
                     Justification::centred);
     }
@@ -148,17 +268,63 @@ void SpectrumDisplay::paint (Graphics& g)
         g.strokePath (makePath (after, area), PathStrokeType (1.2f));
     }
 
-    const auto& core = proc.getCore();
-    const int n = core.getNumBands();
+    const int n = numShownBands();
     bool anyBand = false;
     for (int i = 0; i < n; ++i)
-        anyBand = anyBand || core.getBandFrequency (i) > 0.0f;
+        anyBand = anyBand || shownBandHz (i) > 0.0f;
     const float width = p.mode == DynamicNotchCore::modeAuto ? 6.0f : n > 100 ? 2.0f : n > 20 ? 4.0f : 9.0f;
-    g.setColour ((p.enabled ? theme::accent : theme::dim).withAlpha (0.8f));
+    const bool manual = p.mode == DynamicNotchCore::modeManual;
     for (int i = 0; i < n; ++i)
-        if (core.getBandFrequency (i) >= minHz)          // 0 = emplacement libre du mode Auto
-            g.fillRect (Rectangle<float> (xFor (core.getBandFrequency (i)) - width * 0.5f, area.getY(), width,
-                                      jmax (2.0f, barHeight * jlimit (0.0f, 1.0f, shown[(size_t) i] / scale))));
+    {
+        const float f = shownBandHz (i);
+        if (f < minHz)                       // 0 = emplacement libre (Auto et Manuel)
+            continue;
+        const bool focus = i == hovered || i == p.soloBand;
+        const float x = xFor (f), h = barHeight * jlimit (0.0f, 1.0f, shown[(size_t) i] / scale);
+        g.setColour ((focus ? theme::warm : p.enabled ? theme::accent : theme::dim).withAlpha (0.8f));
+        g.fillRect (Rectangle<float> (x - width * 0.5f, area.getY(), width, jmax (2.0f, h)));
+        if (manual && i < DynamicNotchCore::maxManual)
+        {
+            const float y = area.getY() + barHeight * p.manualMaxDb[(size_t) i] / 12.0f;     // poignée = plafond
+            g.drawVerticalLine (roundToInt (x), area.getY(), y);
+            g.fillEllipse (Rectangle<float> (10.0f, 10.0f).withCentre ({ x, y }));
+        }
+    }
+
+    if (p.enabled && p.smoothDb > 0.0f)
+    {
+        Path curve;
+        const auto& wide = proc.getWide();
+        for (int i = 0; i < wide.getNumBands(); ++i)
+        {
+            const Point<float> point (xFor (wide.getBandFrequency (i)), area.getY() + barHeight * jlimit (0.0f, 1.0f, wideShown[(size_t) i] / scale));
+            if (i == 0) curve.startNewSubPath (point);
+            else        curve.lineTo (point);
+        }
+        g.setColour (theme::accent);
+        g.strokePath (curve, PathStrokeType (2.0f, PathStrokeType::curved));
+    }
+
+    if (hovered >= 0 && hovered < n && shownBandHz (hovered) > 0.0f)
+    {
+        String text (roundToInt (shownBandHz (hovered)));
+        text << " Hz   -" << String (shown[(size_t) hovered], 1) << " dB";
+        if (manual && hovered < DynamicNotchCore::maxManual)
+            text << "   max " << String (p.manualMaxDb[(size_t) hovered], 1) << " dB";
+        if (p.soloBand == hovered)
+            text << fr ("   (écoute seule)");
+        g.setColour (theme::warm);
+        g.setFont (theme::font (14.0f, true));
+        g.drawText (text, Rectangle<float> (area.getX(), 6.0f, 440.0f, 20.0f), Justification::centredLeft);
+        g.setFont (theme::font (12.0f));
+    }
+    else if (isMouseOver())
+    {
+        g.setColour (theme::dim);
+        g.drawText (fr (manual ? "Double-clic : ajouter ou retirer.  Glisser : fréquence et plafond.  Clic droit : écouter une bande seule."
+                               : "Double-clic : ajouter une bande.  Clic droit maintenu sur une barre : l'écouter seule."),
+                    Rectangle<float> (area.getX(), 6.0f, area.getWidth() - 230.0f, 20.0f), Justification::centredLeft);
+    }
 
     auto legend = getLocalBounds().toFloat().reduced (12.0f, 6.0f).removeFromTop (18.0f);
     auto entry = [&] (const String& name, Colour colour, float w)
@@ -176,6 +342,8 @@ void SpectrumDisplay::paint (Graphics& g)
     g.setColour (theme::dim);
     if (n == 0)
         g.drawText (fr ("Lancez la lecture pour voir la réduction par bande"), area, Justification::centred);
+    else if (manual && ! anyBand)
+        g.drawText (fr ("Double-cliquez pour poser une bande"), area.withHeight (area.getHeight() * 0.25f), Justification::centred);
     else if (p.enabled && p.mode == DynamicNotchCore::modeAuto && ! anyBand)
         g.drawText (fr ("Aucun pic à corriger pour l'instant"), area.withHeight (area.getHeight() * 0.25f), Justification::centred);
     else if (! p.enabled)

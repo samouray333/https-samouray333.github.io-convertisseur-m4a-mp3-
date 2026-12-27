@@ -29,11 +29,12 @@ private:
     theme::Look look;
     DynamicNotchProcessor& proc;
     SpectrumDisplay display;
-    std::array<Knob, 10> knobs;
+    std::array<Knob, 12> knobs;
     std::array<Group, 3> groups;
     juce::ToggleButton enable { "Enable" };
     juce::ComboBox mode;
     juce::TextButton presetButton { theme::fr ("Préréglages") }, abButton { "A" },
+                     undoButton { theme::fr ("↶") }, redoButton { theme::fr ("↷") }, freezeButton { "Figer" },
                      deltaButton { theme::fr ("Écouter le retiré") }, linkButton { theme::fr ("Stéréo liée") };
     presets::Values otherSlot;          // réglages de l'emplacement A ou B non affiché
     std::unique_ptr<juce::FileChooser> chooser;

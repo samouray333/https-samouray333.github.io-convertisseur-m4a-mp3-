@@ -1,6 +1,6 @@
 #pragma once
 #include <map>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
 
 /** Réglages du son uniquement : ni Enable, ni l'écoute du retiré, ni la taille de la fenêtre. */
 namespace presets
@@ -10,8 +10,8 @@ namespace presets
     struct Factory { const char* name; Values values; };
     const std::vector<Factory>& factory();
 
-    Values capture (juce::AudioProcessorValueTreeState&);
-    void   apply (juce::AudioProcessorValueTreeState&, const Values&);   // valeur absente = défaut
+    Values capture (DynamicNotchProcessor&);
+    void   apply (DynamicNotchProcessor&, const Values&);   // valeur absente = défaut
 
     juce::File folder();                                // Documents/DynamicNotch/Presets
     juce::Array<juce::File> userFiles();

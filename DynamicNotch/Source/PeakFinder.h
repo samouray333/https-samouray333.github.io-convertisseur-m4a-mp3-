@@ -30,6 +30,7 @@ public:
     const Peak& peak (int i) const      { return found[(size_t) i]; }
     /** Dépassement actuel autour d'une fréquence, en dB. */
     double excessNear (double freq) const;
+    double secondsPerAnalysis() const  { return hop / sr; }
     double binWidth() const             { return sr / size; }
 
 private:

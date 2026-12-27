@@ -7,9 +7,9 @@ namespace presets
 static bool isPresetParameter (const String& id) { return id != "enable" && id != "delta"; }
 
 template <typename Fn>
-static void forEach (AudioProcessorValueTreeState& state, Fn&& fn)
+static void forEach (DynamicNotchProcessor& proc, Fn&& fn)
 {
-    for (auto* p : state.processor.getParameters())
+    for (auto* p : proc.getParameters())
         if (auto* ranged = dynamic_cast<RangedAudioParameter*> (p))
             if (isPresetParameter (ranged->paramID))
                 fn (*ranged);
@@ -21,6 +21,9 @@ const std::vector<Factory>& factory()
         { "Réglages par défaut", {} },
         { "Auto",                { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 4.0f } } },
         { "Auto ferme",          { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 9.0f } } },
+        { "Auto patient",        { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 6.0f }, { "patience", 2.0f } } },
+        { "Lissage léger",       { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 3.0f }, { "smooth", 3.0f } } },
+        { "Lissage marqué",      { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 6.0f }, { "smooth", 8.0f } } },
         { "Doux",                { { "threshold", 4.0f }, { "maxReduction", 2.0f }, { "slope", 0.5f }, { "envelopeMs", 100.0f } } },
         { "Sélectif",            { { "threshold", 3.0f } } },
         { "Ferme",               { { "threshold", 3.0f }, { "maxReduction", 9.0f }, { "slope", 1.5f } } },
@@ -30,23 +33,46 @@ const std::vector<Factory>& factory()
     return list;
 }
 
-Values capture (AudioProcessorValueTreeState& state)
+static String bandKey (const char* name, size_t i) { return name + String ((int) i); }
+
+Values capture (DynamicNotchProcessor& proc)
 {
     Values values;
-    forEach (state, [&] (RangedAudioParameter& p) { values[p.paramID] = p.convertFrom0to1 (p.getValue()); });
+    forEach (proc, [&] (RangedAudioParameter& p) { values[p.paramID] = p.convertFrom0to1 (p.getValue()); });
+    const auto bands = proc.getManualBands();
+    for (size_t i = 0; i < bands.size(); ++i)
+        if (bands[i].hz > 0.0f)
+        {
+            values[bandKey ("bandHz", i)] = bands[i].hz;
+            values[bandKey ("bandDb", i)] = bands[i].maxDb;
+        }
     return values;
 }
 
-void apply (AudioProcessorValueTreeState& state, const Values& values)
+void apply (DynamicNotchProcessor& proc, const Values& values)
 {
-    forEach (state, [&] (RangedAudioParameter& p)
+    auto find = [&values] (const String& id, float fallback)
     {
-        const auto it = values.find (p.paramID);
-        const float target = it != values.end() && std::isfinite (it->second) ? p.convertTo0to1 (it->second) : p.getDefaultValue();
+        const auto it = values.find (id);
+        return it != values.end() && std::isfinite (it->second) ? it->second : fallback;
+    };
+
+    proc.undo.beginNewTransaction();
+    forEach (proc, [&] (RangedAudioParameter& p)
+    {
+        const float target = p.convertTo0to1 (find (p.paramID, p.convertFrom0to1 (p.getDefaultValue())));
         p.beginChangeGesture();
         p.setValueNotifyingHost (target);
         p.endChangeGesture();
     });
+
+    if (find ("manual", 0.0f) > 0.5f)       // sinon, les bandes manuelles déjà placées sont gardées
+    {
+        DynamicNotchProcessor::ManualBands bands;
+        for (size_t i = 0; i < bands.size(); ++i)
+            bands[i] = { find (bandKey ("bandHz", i), 0.0f), find (bandKey ("bandDb", i), 0.0f) };
+        proc.setManualBands (bands);
+    }
 }
 
 File folder()

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Runtime MSVC statique : aucun « Visual C++ Redistributable » à installer.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(DynamicNotch VERSION 1.2.0 LANGUAGES C CXX)
+project(DynamicNotch VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,6 +35,7 @@ set(DN_DEFINITIONS
 
 set(DN_SHARED_SOURCES
     Source/DynamicNotchCore.cpp
+    Source/DynamicNotchEngine.cpp
     Source/PeakFinder.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
@@ -81,7 +82,8 @@ target_sources(DynamicNotchApp PRIVATE
     App/MainComponent.cpp
     App/OfflineRenderer.cpp)
 target_include_directories(DynamicNotchApp PRIVATE Source)
-target_compile_definitions(DynamicNotchApp PRIVATE ${DN_DEFINITIONS})
+target_compile_definitions(DynamicNotchApp PRIVATE ${DN_DEFINITIONS}
+    JUCE_ASIO=1)    # SDK ASIO fourni par JUCE, sous GPLv3 ici
 target_link_libraries(DynamicNotchApp PRIVATE
     juce::juce_audio_utils
     juce::juce_dsp
@@ -91,5 +93,5 @@ target_link_libraries(DynamicNotchApp PRIVATE
 
 # ---------------------------------------------------------------------- Tests
 enable_testing()
-add_executable(CoreTests tests/CoreTests.cpp Source/DynamicNotchCore.cpp Source/PeakFinder.cpp)
+add_executable(CoreTests tests/CoreTests.cpp Source/DynamicNotchCore.cpp Source/DynamicNotchEngine.cpp Source/PeakFinder.cpp)
 add_test(NAME CoreTests COMMAND CoreTests)

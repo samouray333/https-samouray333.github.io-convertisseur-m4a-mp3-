@@ -1,5 +1,5 @@
 // Tests du cœur DSP, sans JUCE. Code de sortie 0 = tout est bon.
-#include "../Source/DynamicNotchCore.h"
+#include "../Source/DynamicNotchEngine.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -128,6 +128,51 @@ int main()
         check (during >= 1 && used (c) == 0, "auto : bande prise pendant le pic (" + std::to_string (during) + "), liberee ensuite (" + std::to_string (used (c)) + ")");
     }
     {
+        // Bandes manuelles : chacune son plafond, et déplacement en cours de route sans clic.
+        Core::Params p; p.mode = Core::modeManual; p.thresholdDb = 3; p.manualHz[0] = 5317; p.manualMaxDb[0] = 6; p.manualHz[7] = 2100; p.manualMaxDb[7] = 9;
+        auto in = noise (96000, 21, 0.02); const double f[] = { 5317, 2100, 9600 };
+        for (double q : f) { const auto s = sine (q, 48000, 96000, 0.05); for (size_t i = 0; i < in.size(); ++i) in[i] += s[i]; }
+        const auto out = run (p, in, 48000);
+        const double a = level (out, 5317, 48000) - level (in, 5317, 48000), b = level (out, 2100, 48000) - level (in, 2100, 48000), c = level (out, 9600, 48000) - level (in, 9600, 48000);
+        check (std::abs (a + 6) < 0.3 && std::abs (b + 9) < 0.3 && std::abs (c) < 0.05, "manuel : " + num (a) + ", " + num (b) + " et " + num (c) + " dB (attendu -6, -9, 0)");
+        auto solo = p; solo.soloBand = 0; const auto alone = run (solo, in, 48000);
+        check (std::abs (level (alone, 5317, 48000) - level (in, 5317, 48000)) < 0.1 && level (alone, 9600, 48000) < level (in, 9600, 48000) - 35,
+               "ecoute d'une seule bande : la bande passe, le reste est coupe");
+    }
+    {
+        // Patience : une note de 1 s est épargnée, un sifflement continu est traité.
+        Core::Params p; p.mode = Core::modeAuto; p.thresholdDb = 3; p.maxReductionDb = 6; p.patienceSec = 2;
+        auto in = noise (48000 * 6, 31, 0.01); const auto s = sine (6100, 48000, 48000 * 6, 0.05), note = sine (8300, 48000, 48000, 0.05);
+        for (size_t i = 0; i < in.size(); ++i) in[i] += s[i];
+        for (size_t i = 0; i < note.size(); ++i) in[i + 48000 * 4] += note[i];
+        const auto out = run (p, in, 48000);
+        const auto part = [] (const Buf& b, int a, int e) { return Buf (b.begin() + a, b.begin() + e); };
+        const double whistle = level (part (out, 192000, 288000), 6100, 48000) - level (part (in, 192000, 288000), 6100, 48000);
+        const double kept = level (part (out, 192000, 240000), 8300, 48000) - level (part (in, 192000, 240000), 8300, 48000);
+        check (std::abs (whistle + 6) < 0.3 && std::abs (kept) < 0.1, "patience 2 s : sifflement " + num (whistle) + " dB, note de 1 s " + num (kept) + " dB");
+    }
+    {
+        auto engine = [] (const Core::Params& p, const Buf& in, int block) {
+            DynamicNotchEngine e; e.setParams (p); e.prepare (48000, 1); Buf out (in.size());
+            for (size_t pos = 0; pos < in.size(); pos += (size_t) block) { const float* i[] = { &in[pos] }; float* o[] = { &out[pos] }; e.process (i, o, (int) std::min ((size_t) block, in.size() - pos)); }
+            return out; };
+        const auto in = noise (96000, 41); Core::Params p; p.maxReductionDb = 0;
+        check (engine (p, in, 512) == in, "moteur : lissage a 0 et reduction a 0, copie bit a bit");
+        p.smoothDb = 6; auto out = engine (p, in, 512);
+        check (std::abs (rmsDb (out) - rmsDb (in)) < 0.5 && out == engine (p, in, 100), "lissage : bruit neutre change de " + num (rmsDb (out) - rmsDb (in)) + " dB");
+
+        // Bosse large de +12 dB (Q = 5) à 3 kHz.
+        Buf bump = in; const double w = 2 * 3.14159265358979 * 3000 / 48000, A = std::pow (10.0, 12 / 40.0), al = std::sin (w) / 10; double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (auto& v : bump) { const double x = v, y = ((1 + al * A) * x - 2 * std::cos (w) * x1 + (1 - al * A) * x2 + 2 * std::cos (w) * y1 - (1 - al / A) * y2) / (1 + al / A); x2 = x1; x1 = x; y2 = y1; y1 = y; v = (float) y; }
+        auto around = [] (const Buf& b, double f) { Core::Params q; q.mode = Core::modeManual; q.qNarrow = 6; q.manualHz[0] = (float) f; q.soloBand = 0; return rmsDb (run (q, b, 48000)); };
+        out = engine (p, bump, 512); const double d = around (out, 3000) - around (bump, 3000), far = around (out, 9000) - around (bump, 9000);
+        check (d < -2.5 && d > -6.5 && std::abs (far) < 1, "lissage : bosse a 3 kHz " + num (d) + " dB, a 9 kHz " + num (far) + " dB");
+
+        auto q = p; q.maxReductionDb = 6; const auto treated = engine (q, bump, 512); q.delta = true; const auto removed = engine (q, bump, 512); double worst = 0;
+        for (size_t i = 0; i < bump.size(); ++i) worst = std::max (worst, (double) std::abs (treated[i] + removed[i] - bump[i]));
+        check (worst < 1e-6, "moteur : traite + retire = original");
+    }
+    {
         Core::Params p, q; p.maxReductionDb = 12; q = p; q.delta = true;
         auto in = noise (48000); const auto s = sine (9600, 48000, 48000, 0.05);
         for (size_t i = 0; i < in.size(); ++i) in[i] += s[i];
@@ -165,7 +210,7 @@ int main()
         l[70000] = std::numeric_limits<float>::quiet_NaN(); rr[90000] = std::numeric_limits<float>::infinity();
         for (int b = 0; b < 6000; ++b)
         {
-            Core::Params p; p.enabled = u (r) > 0.1f; p.mode = (int) (b / 50) % 3; p.fmin = 1000 + 4000 * u (r); p.fmax = 8000 + 12000 * u (r);
+            Core::Params p; p.enabled = u (r) > 0.1f; p.mode = (int) (b / 50) % 5; p.patienceSec = u (r); p.soloBand = u (r) > 0.9f ? (int) (u (r) * 40) : -1; for (size_t i = 0; i < 24; ++i) { p.manualHz[i] = u (r) > 0.5f ? 20000 * u (r) : 0; p.manualMaxDb[i] = 12 * u (r); } p.fmin = 1000 + 4000 * u (r); p.fmax = 8000 + 12000 * u (r);
             p.step = 100 + 300 * u (r); p.qNarrow = 50 + 350 * u (r); p.qWide = 1 + 9 * u (r); p.thresholdDb = -20 + 40 * u (r);
             p.maxReductionDb = 12 * u (r); p.slope = 0.1f + 2.9f * u (r); p.envelopeMs = 5 + 495 * u (r); p.outputGainDb = 0; p.stereoLink = u (r) > 0.5f; p.delta = u (r) > 0.7f;
             c.setParams (p); float* io[] = { &l[(size_t) b * 64], &rr[(size_t) b * 64] }; c.process (io, io, 64);

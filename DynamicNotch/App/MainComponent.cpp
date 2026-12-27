@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Presets.h"
 
 using namespace juce;
 using theme::fr;
@@ -50,8 +51,7 @@ void PlayerSource::getNextAudioBlock (const AudioSourceChannelInfo& info)
 }
 
 //==============================================================================
-WaveformView::WaveformView (AudioFormatManager& f, AudioTransportSource& t)
-    : thumbnail (512, f, cache), transport (t)
+WaveformView::WaveformView (AudioFormatManager& f) : thumbnail (512, f, cache)
 {
     thumbnail.addChangeListener (this);
     startTimerHz (30);
@@ -67,12 +67,32 @@ void WaveformView::setFile (const File& file)
 
 void WaveformView::mouseDrag (const MouseEvent& e)
 {
-    const double length = transport.getLengthInSeconds();
-    if (length > 0.0)
+    if (length <= 0.0 || (! selecting && std::abs (e.getDistanceFromDragStartX()) < 6))
+        return;
+    selecting = true;
+    loop = Range<double>::between (secondsAt ((float) e.getMouseDownX()), secondsAt (e.position.x));
+    repaint();
+}
+
+void WaveformView::mouseUp (const MouseEvent& e)
+{
+    if (length <= 0.0)
+        return;
+    if (selecting)
     {
-        transport.setPosition (jlimit (0.0, length, length * e.position.x / jmax (1, getWidth())));
-        repaint();
+        selecting = false;
+        if (loop.getLength() < 0.1)            // trop court pour être voulu
+            loop = {};
+        if (onLoop) onLoop (loop);
     }
+    else if (e.getNumberOfClicks() > 1 && ! loop.isEmpty())
+    {
+        loop = {};
+        if (onLoop) onLoop (loop);
+    }
+    else if (onSeek)
+        onSeek (secondsAt (e.position.x));
+    repaint();
 }
 
 void WaveformView::paint (Graphics& g)
@@ -90,11 +110,16 @@ void WaveformView::paint (Graphics& g)
     g.setColour (theme::accent.withAlpha (0.75f));
     thumbnail.drawChannels (g, getLocalBounds().reduced (0, 6), 0.0, thumbnail.getTotalLength(), 0.95f);
 
-    const double length = transport.getLengthInSeconds();
     if (length > 0.0)
     {
+        if (! loop.isEmpty())
+        {
+            const auto x1 = (float) (loop.getStart() / length * getWidth()), x2 = (float) (loop.getEnd() / length * getWidth());
+            g.setColour (theme::warm.withAlpha (0.18f));
+            g.fillRect (x1, 0.0f, x2 - x1, (float) getHeight());
+        }
         g.setColour (theme::warm);
-        g.fillRect ((float) (transport.getCurrentPosition() / length * getWidth()), 0.0f, 2.0f, (float) getHeight());
+        g.fillRect ((float) (position() / length * getWidth()), 0.0f, 2.0f, (float) getHeight());
     }
 }
 
@@ -132,9 +157,14 @@ MainComponent::MainComponent (PropertiesFile& s, bool openAudioDevice) : setting
     setLookAndFeel (&look);
     formats.registerBasicFormats();
 
-    if (auto xml = settings.getXmlValue ("parameters"))
-        if (xml->hasTagName (processor.apvts.state.getType()))
-            processor.apvts.replaceState (ValueTree::fromXml (*xml));
+    if (auto xml = settings.getXmlValue ("parameters"); xml != nullptr && xml->hasTagName (processor.apvts.state.getType()))
+        processor.apvts.replaceState (ValueTree::fromXml (*xml));
+    else                                                     // premier lancement : Auto convient à tous les sons
+        for (auto& preset : presets::factory())
+            if (String (preset.name) == "Auto")
+                presets::apply (processor, preset.values);
+    processor.apvts.copyState();                             // tout est écrit : rien à annuler à l'ouverture
+    processor.undo.clearUndoHistory();
 
     // Bandes visibles dès l'ouverture, avant tout périphérique audio.
     processor.setPlayConfigDetails (2, 2, 48000.0, 512);
@@ -144,7 +174,7 @@ MainComponent::MainComponent (PropertiesFile& s, bool openAudioDevice) : setting
     editor->setResizable (false, false);
     addAndMakeVisible (*editor);
 
-    for (auto* c : std::initializer_list<Component*> { &waveform, &openButton, &playButton, &stopButton, &originalButton,
+    for (auto* c : std::initializer_list<Component*> { &waveform, &openButton, &recentButton, &playButton, &stopButton, &originalButton,
                                                       &exportButton, &audioButton, &bitsBox, &fileLabel, &timeLabel })
         addAndMakeVisible (c);
     addChildComponent (progressBar);
@@ -155,7 +185,18 @@ MainComponent::MainComponent (PropertiesFile& s, bool openAudioDevice) : setting
     originalButton.setTooltip (fr ("Touche O. Compare avec le son d'origine, sans effet sur l'export"));
     openButton.onClick     = [this] { chooseFile(); };
     playButton.onClick     = [this] { togglePlay(); };
-    stopButton.onClick     = [this] { player.transport.stop(); player.transport.setPosition (0.0); waveform.repaint(); };
+    recentButton.onClick   = [this] { showRecentFiles(); };
+    stopButton.onClick     = [this] { player.transport.stop(); player.transport.setPosition (waveform.loop.getStart()); waveform.repaint(); };
+    waveform.position      = [this] { return playPosition(); };
+    waveform.onLoop        = [this] (Range<double> range) { setLoop (range); };
+    waveform.onSeek        = [this] (double t)
+    {
+        // Au-delà d'une boucle active, on revient à son début.
+        player.transport.setPosition (! waveform.loop.isEmpty() && t >= waveform.loop.getEnd() ? waveform.loop.getStart() : t);
+    };
+    waveform.setTooltip (fr ("Clic : se déplacer. Glisser : répéter un passage. Double-clic : arrêter la répétition."));
+    recentFiles.restoreFromString (settings.getValue ("recentFiles"));
+    recentFiles.setMaxNumberOfItems (12);
     originalButton.onClick = [this] { toggleOriginal(); };
     audioButton.onClick    = [this] { showAudioSettings(); };
     exportButton.onClick   = [this]
@@ -167,6 +208,8 @@ MainComponent::MainComponent (PropertiesFile& s, bool openAudioDevice) : setting
     bitsBox.addItem ("WAV 16 bits", 16);
     bitsBox.addItem ("WAV 24 bits", 24);
     bitsBox.addItem ("WAV 32 bits flottant", 32);
+    bitsBox.addItem ("FLAC 16 bits", 116);
+    bitsBox.addItem ("FLAC 24 bits", 124);
     bitsBox.setSelectedId (settings.getIntValue ("bits", 24), dontSendNotification);
     if (bitsBox.getSelectedId() == 0)
         bitsBox.setSelectedId (24, dontSendNotification);
@@ -191,7 +234,7 @@ MainComponent::MainComponent (PropertiesFile& s, bool openAudioDevice) : setting
     setWantsKeyboardFocus (true);
     updateButtons();
     startTimerHz (15);
-    setSize (980, 780);
+    setSize (1080, 800);
 }
 
 MainComponent::~MainComponent()
@@ -213,6 +256,7 @@ void MainComponent::saveSettings()
         settings.setValue ("parameters", xml.get());
     if (auto xml = devices.createStateXml())
         settings.setValue ("audioDevice", xml.get());
+    settings.setValue ("recentFiles", recentFiles.toString());
     settings.setValue ("bits", bitsBox.getSelectedId());
     settings.saveIfNeeded();
 }
@@ -252,18 +296,62 @@ bool MainComponent::loadFile (const File& file)
 
     player.transport.stop();
     player.transport.setSource (nullptr);
+    loopSource.reset();
 
     const double rate = reader->sampleRate;
     const auto info = String (reader->numChannels == 1 ? "mono" : fr ("stéréo")) + ", " + String (rate / 1000.0, 1) + " kHz";
+    fileRate = rate;
+    waveform.length = (double) reader->lengthInSamples / rate;
+    waveform.loop = {};
     readerSource = std::make_unique<AudioFormatReaderSource> (reader.release(), true);
-    player.transport.setSource (readerSource.get(), 32768, &readAhead, rate, 2);
+    setLoop ({});
+    player.transport.setPosition (0.0);
 
     currentFile = file;
     settings.setValue ("lastFolder", file.getParentDirectory().getFullPathName());
-    fileLabel.setText (file.getFileName() + "  (" + info + ")", dontSendNotification);
+    recentFiles.addFile (file);
+    loadedText = file.getFileName() + "  (" + info + ")";
+    fileLabel.setText (loadedText, dontSendNotification);
     waveform.setFile (file);
     updateButtons();
     return true;
+}
+
+// La source est reconstruite : les données déjà lues en avance ne valent plus rien.
+void MainComponent::setLoop (Range<double> range)
+{
+    if (readerSource == nullptr)
+        return;
+    const bool wasPlaying = player.transport.isPlaying();
+    const double at = loopSource != nullptr ? playPosition() : 0.0;
+
+    player.transport.setSource (nullptr);
+    loopSource = std::make_unique<LoopSource> (*readerSource, (int64) (range.getStart() * fileRate), (int64) (range.getEnd() * fileRate));
+    player.transport.setSource (loopSource.get(), 32768, &readAhead, fileRate, 2);
+    player.transport.setPosition (range.isEmpty() || range.contains (at) ? at : range.getStart());
+    if (wasPlaying)
+        player.transport.start();
+}
+
+double MainComponent::playPosition() const
+{
+    const double t = player.transport.getCurrentPosition();
+    return loopSource != nullptr ? (double) loopSource->fold ((int64) (t * fileRate)) / fileRate : t;
+}
+
+void MainComponent::showRecentFiles()
+{
+    recentFiles.removeNonExistentFiles();
+    PopupMenu menu;
+    recentFiles.createPopupMenuItems (menu, 1, false, true);
+    if (recentFiles.getNumFiles() == 0)
+        menu.addItem (1000, fr ("Aucun fichier récent"), false);
+    menu.setLookAndFeel (&look);
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (recentButton).withDeletionCheck (*this), [this] (int id)
+    {
+        if (id > 0 && id <= recentFiles.getNumFiles() && ! isExporting())
+            loadFile (recentFiles.getFile (id - 1));
+    });
 }
 
 void MainComponent::updateButtons()
@@ -273,6 +361,7 @@ void MainComponent::updateButtons()
     playButton.setEnabled (loaded);
     stopButton.setEnabled (loaded);
     openButton.setEnabled (! busy);
+    recentButton.setEnabled (! busy);
     bitsBox.setEnabled (! busy);
     exportButton.setEnabled (loaded);
     exportButton.setButtonText (busy ? "Annuler" : "Exporter...");
@@ -284,11 +373,16 @@ void MainComponent::timerCallback()
 {
     auto format = [] (double s) { const int t = (int) s; return String (t / 60) + ":" + String (t % 60).paddedLeft ('0', 2); };
     timeLabel.setText (readerSource == nullptr ? String()
-                           : format (player.transport.getCurrentPosition()) + " / " + format (player.transport.getLengthInSeconds()),
+                           : format (playPosition()) + " / " + format (waveform.length),
                        dontSendNotification);
     if (exporter != nullptr)
     {
         progress = exporter->done;
+        if (const int total = exporter->inputs.size(); total > 1)
+        {
+            const int current = jlimit (0, total - 1, (int) (exporter->done * total));
+            fileLabel.setText ("Export " + String (current + 1) + "/" + String (total) + " : " + exporter->inputs[current].getFileName(), dontSendNotification);
+        }
         if (! exporter->isThreadRunning())
             finishExport();
     }
@@ -303,8 +397,8 @@ void MainComponent::togglePlay()
     else
     {
         if (player.transport.hasStreamFinished()
-            || player.transport.getCurrentPosition() >= player.transport.getLengthInSeconds() - 0.01)
-            player.transport.setPosition (0.0);
+            || playPosition() >= waveform.length - 0.01)
+            player.transport.setPosition (waveform.loop.getStart());
         player.transport.start();
     }
     updateButtons();
@@ -347,7 +441,7 @@ void MainComponent::startExport (Array<File> inputs, Array<File> outputs)
     auto params = processor.getCoreParams();
     params.delta = false;          // l'écoute du retiré ne sert qu'à régler, jamais à exporter
     progress = 0.0;
-    exporter = std::make_unique<ExportThread> (formats, std::move (inputs), std::move (outputs), params, bitsBox.getSelectedId());
+    exporter = std::make_unique<ExportThread> (formats, std::move (inputs), std::move (outputs), params, bitsBox.getSelectedId() % 100);
     exporter->startThread();
     updateButtons();
 }
@@ -359,13 +453,13 @@ void MainComponent::chooseExport()
 
     const File folder (settings.getValue ("exportFolder", currentFile.getParentDirectory().getFullPathName()));
     chooser = std::make_unique<FileChooser> (fr ("Exporter le fichier traité"),
-        folder.getChildFile (currentFile.getFileNameWithoutExtension() + "_DynamicNotch.wav"), "*.wav");
+        folder.getChildFile (currentFile.getFileNameWithoutExtension() + "_DynamicNotch." + exportExtension()), "*." + exportExtension());
     chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles
                               | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c)
     {
         if (c.getResult() == File() || exporter != nullptr)
             return;
-        const auto out = c.getResult().withFileExtension ("wav");
+        const auto out = c.getResult().withFileExtension (exportExtension());
         settings.setValue ("exportFolder", out.getParentDirectory().getFullPathName());
         startExport ({ currentFile }, { out });
     });
@@ -389,9 +483,9 @@ void MainComponent::chooseBatchFolder (Array<File> inputs)
         for (auto& in : inputs)
         {
             const auto name = in.getFileNameWithoutExtension() + "_DynamicNotch";
-            auto out = folder.getChildFile (name + ".wav");
+            auto out = folder.getChildFile (name + "." + exportExtension());
             for (int i = 2; out.exists() || outputs.contains (out); ++i)
-                out = folder.getChildFile (name + " (" + String (i) + ").wav");
+                out = folder.getChildFile (name + " (" + String (i) + ")." + exportExtension());
             outputs.add (out);
         }
         startExport (inputs, outputs);
@@ -428,6 +522,7 @@ void MainComponent::finishExport()
 
     if (done->inputs.size() > 1)
     {
+        fileLabel.setText (loadedText.isEmpty() ? fr ("Aucun fichier chargé") : loadedText, dontSendNotification);
         showBatchReport (*done);
         return;
     }
@@ -520,6 +615,7 @@ void MainComponent::resized()
     auto bar = area.removeFromTop (52).reduced (16, 10);
     auto place = [&bar] (Component& c, int w) { c.setBounds (bar.removeFromLeft (w)); bar.removeFromLeft (8); };
     place (openButton, 90);
+    place (recentButton, 84);
     place (playButton, 90);
     place (stopButton, 70);
     place (originalButton, 160);

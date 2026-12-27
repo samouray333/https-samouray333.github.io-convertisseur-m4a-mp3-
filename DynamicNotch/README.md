@@ -8,6 +8,7 @@ Prendre `DynamicNotch-Setup-x.y.z.exe` dans les Releases du dépôt. Il installe
 
 ## Versions
 
+- **2.0.0** : bandes manuelles à la souris, Figer, écoute d'une seule bande, lissage des résonances larges (Smooth), patience du mode Auto, annuler/rétablir, lecture en boucle, fichiers récents, export FLAC, pilotes ASIO. Les anciens projets gardent leur son.
 - **1.2.0** : mode Auto, qui trouve lui-même les pics étroits et y place jusqu'à 24 bandes, sans latence. Les anciens projets gardent leur son.
 - **1.1.0** : spectre avant/après, écoute du retiré, préréglages d'usine et personnels, comparaison A/B, stéréo liée, export de plusieurs fichiers. Les projets de la 1.0 s'ouvrent sans changement de son.
 - **1.0.0** : première version.
@@ -38,7 +39,7 @@ Un commit dont le message contient `[release]` publie la version indiquée dans 
 
 | Dossier | Rôle |
 |---|---|
-| `Source/DynamicNotchCore.*`, `PeakFinder.*` | DSP pur, sans JUCE |
+| `Source/DynamicNotchEngine.*`, `DynamicNotchCore.*`, `PeakFinder.*` | DSP pur, sans JUCE. Engine enchaîne pics étroits puis résonances larges |
 | `Source/Plugin*`, `SpectrumDisplay.*`, `Presets.*`, `Theme.h` | Plugin et interface, partagés avec l'application |
 | `App/` | Application : lecture, export, ligne de commande |
 | `tests/` | Tests du DSP et test de bout en bout |
@@ -48,7 +49,8 @@ Un commit dont le message contient `[release]` publie la version indiquée dans 
 ## Ligne de commande
 
 ```
-DynamicNotch.exe --render entree.wav sortie.wav [--auto | --comb] [--bits 16|24|32] [--max dB] [--threshold dB]
+DynamicNotch.exe --render entree.wav sortie.wav|.flac [--auto | --comb | --manual Hz:dB,Hz:dB] [--patience s] [--smooth dB]
+    [--bits 16|24|32] [--max dB] [--threshold dB]
     [--slope x] [--q-narrow x] [--q-wide x] [--envelope ms] [--fmin Hz] [--fmax Hz] [--step Hz]
     [--gain dB] [--link] [--log rapport.txt]
 ```

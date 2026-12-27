@@ -7,13 +7,83 @@ DynamicNotchProcessor::DynamicNotchProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", AudioChannelSet::stereo(), true)
                           .withOutput ("Output", AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PARAMS", createLayout())
+      apvts (*this, &undo, "PARAMS", createLayout())
 {
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     raw = { get ("enable"), get ("outputGain"), get ("mode"), get ("fmin"), get ("fmax"), get ("step"),
             get ("qNarrow"), get ("qWide"), get ("threshold"), get ("maxReduction"), get ("slope"), get ("envelopeMs"),
-            get ("stereoLink"), get ("delta"), get ("autoDetect") };
+            get ("stereoLink"), get ("delta"), get ("autoDetect"),
+            get ("manual"), get ("patience"), get ("smooth") };
+    apvts.state.addListener (this);
 }
+
+DynamicNotchProcessor::~DynamicNotchProcessor() { apvts.state.removeListener (this); }
+
+//==============================================================================
+static const Identifier bandsId ("manualBands");       // « fréquence:plafond » séparés par des espaces
+
+void DynamicNotchProcessor::valueTreePropertyChanged (ValueTree& tree, const Identifier& property)
+{
+    if (tree == apvts.state && property == bandsId)
+        readBandsFromState();
+}
+
+void DynamicNotchProcessor::readBandsFromState()
+{
+    const auto items = StringArray::fromTokens (apvts.state.getProperty (bandsId).toString(), " ", {});
+    for (int i = 0; i < DynamicNotchCore::maxManual; ++i)
+    {
+        const float hz = items[i].upToFirstOccurrenceOf (":", false, false).getFloatValue();
+        const float db = items[i].fromFirstOccurrenceOf (":", false, false).getFloatValue();
+        manualHz[(size_t) i]    = std::isfinite (hz) && hz >= 100.0f ? jmin (hz, 20000.0f) : 0.0f;
+        manualMaxDb[(size_t) i] = std::isfinite (db) ? jlimit (0.0f, 12.0f, db) : 0.0f;
+    }
+}
+
+DynamicNotchProcessor::ManualBands DynamicNotchProcessor::getManualBands() const
+{
+    ManualBands bands;
+    for (size_t i = 0; i < bands.size(); ++i)
+        bands[i] = { manualHz[i].load(), manualMaxDb[i].load() };
+    return bands;
+}
+
+void DynamicNotchProcessor::setManualBands (const ManualBands& bands)
+{
+    StringArray items;
+    for (auto& b : bands)
+        items.add (String (b.hz, 1) + ":" + String (b.maxDb, 1));
+    apvts.state.setProperty (bandsId, items.joinIntoString (" "), &undo);
+}
+
+void DynamicNotchProcessor::freezeBands()
+{
+    const auto p = getCoreParams();
+    const auto& core = getCore();
+    ManualBands bands;
+    size_t used = 0;
+
+    // Les bandes les plus actives d'abord : le peigne en compte plus que le mode Manuel.
+    std::vector<int> order;
+    for (int i = 0; i < core.getNumBands(); ++i)
+        if (core.getBandFrequency (i) > 0.0f)
+            order.push_back (i);
+    std::stable_sort (order.begin(), order.end(), [&] (int a, int b) { return core.getBandReductionDb (a) > core.getBandReductionDb (b); });
+    for (int i : order)
+        if (used < bands.size())
+            bands[used++] = { core.getBandFrequency (i), p.maxReductionDb };
+
+    undo.beginNewTransaction();
+    setManualBands (bands);
+    if (auto* manual = apvts.getParameter ("manual"))
+    {
+        manual->beginChangeGesture();
+        manual->setValueNotifyingHost (1.0f);
+        manual->endChangeGesture();
+    }
+}
+
+//==============================================================================
 
 // Les identifiants sont définitifs : en renommer un casserait les projets enregistrés.
 AudioProcessorValueTreeState::ParameterLayout DynamicNotchProcessor::createLayout()
@@ -48,6 +118,11 @@ AudioProcessorValueTreeState::ParameterLayout DynamicNotchProcessor::createLayou
 
     // Ajouté en 1.2. Paramètre séparé : un 3e choix dans Mode décalerait l'automation des anciens projets.
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "autoDetect", 3 }, "Auto", false));
+
+    // Ajoutés en 2.0, neutres par défaut.
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "manual", 4 }, "Manual", false));
+    addFloat ("patience",     "Patience",      "s",  0.0f,    4.0f,     0.0f,     0.1f, 1);
+    addFloat ("smooth",       "Smooth",        "dB", 0.0f,    12.0f,    0.0f,     0.1f, 1);
     return layout;
 }
 
@@ -56,7 +131,8 @@ DynamicNotchCore::Params DynamicNotchProcessor::getCoreParams() const
     DynamicNotchCore::Params p;
     p.enabled        = raw.enable->load() > 0.5f;
     p.outputGainDb   = raw.outputGain->load();
-    p.mode           = raw.autoDetect->load() > 0.5f ? DynamicNotchCore::modeAuto : roundToInt (raw.mode->load());
+    p.mode           = raw.manual->load() > 0.5f     ? DynamicNotchCore::modeManual
+                     : raw.autoDetect->load() > 0.5f ? DynamicNotchCore::modeAuto : roundToInt (raw.mode->load());
     p.fmin           = raw.fmin->load();
     p.fmax           = raw.fmax->load();
     p.step           = raw.step->load();
@@ -67,14 +143,23 @@ DynamicNotchCore::Params DynamicNotchProcessor::getCoreParams() const
     p.slope          = raw.slope->load();
     p.envelopeMs     = raw.envelopeMs->load();
     p.stereoLink     = raw.stereoLink->load() > 0.5f;
+    p.patienceSec    = raw.patience->load();
+    p.smoothDb       = raw.smooth->load();
+    p.soloBand       = soloBand.load();
+    for (size_t i = 0; i < manualHz.size(); ++i)
+    {
+        p.manualHz[i]    = manualHz[i].load();
+        p.manualMaxDb[i] = manualMaxDb[i].load();
+    }
     p.delta          = raw.delta->load() > 0.5f;
     return p;
 }
 
 void DynamicNotchProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    core.setParams (getCoreParams());
-    core.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
+    ignoreUnused (samplesPerBlock);
+    engine.setParams (getCoreParams());
+    engine.prepare (sampleRate, getMainBusNumOutputChannels());
 }
 
 bool DynamicNotchProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -93,7 +178,7 @@ void DynamicNotchProcessor::run (AudioBuffer<float>& buffer, bool bypassed)
 
     auto p = getCoreParams();
     p.enabled = p.enabled && ! bypassed;
-    core.setParams (p);
+    engine.setParams (p);
 
     int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
     const int channels = getMainBusNumOutputChannels();
@@ -115,7 +200,7 @@ void DynamicNotchProcessor::run (AudioBuffer<float>& buffer, bool bypassed)
 
     const bool tapped = size1 + size2 > 0 && channels > 0;
     if (tapped) copyTo (tap.before);
-    core.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), buffer.getNumSamples());
+    engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), buffer.getNumSamples());
     if (tapped) copyTo (tap.after);
     tap.fifo.finishedWrite (tapped ? size1 + size2 : 0);
 }

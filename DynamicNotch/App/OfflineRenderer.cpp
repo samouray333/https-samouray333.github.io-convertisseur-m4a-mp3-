@@ -34,35 +34,42 @@ OfflineRenderer::Result OfflineRenderer::render (AudioFormatManager& formats, co
     if (stream == nullptr)
         return fail (fr ("Impossible d'écrire dans ce dossier : ") + output.getParentDirectory().getFullPathName());
 
-    auto writer = WavAudioFormat().createWriterFor (stream, AudioFormatWriterOptions()
+    const bool flac = output.hasFileExtension ("flac");
+    if (flac)
+        bits = jmin (bits, 24);                    // le FLAC ne stocke pas de flottants
+    const auto options = AudioFormatWriterOptions()
         .withSampleRate (reader->sampleRate)
         .withNumChannels (r.channels)
         .withBitsPerSample (bits)
         .withSampleFormat (bits == 32 ? AudioFormatWriterOptions::SampleFormat::floatingPoint
-                                      : AudioFormatWriterOptions::SampleFormat::integral));
+                                      : AudioFormatWriterOptions::SampleFormat::integral)
+        .withQualityOptionIndex (flac ? 5 : 0);
+    auto writer = flac ? FlacAudioFormat().createWriterFor (stream, options) : WavAudioFormat().createWriterFor (stream, options);
     if (writer == nullptr)
-        return fail (fr ("Impossible de créer le fichier WAV."));
+        return fail (fr ("Impossible de créer ce fichier avec cette fréquence ou ce format."));
 
     constexpr int blockSize = 1024;
-    DynamicNotchCore core;
-    core.setParams (params);
-    core.prepare (reader->sampleRate, blockSize, r.channels);
+    params.soloBand = -1;
+    DynamicNotchEngine engine;
+    engine.setParams (params);
+    engine.prepare (reader->sampleRate, r.channels);
+    const auto& core = engine.getNarrow();
 
     AudioBuffer<float> buffer (r.channels, blockSize);
     std::map<int, double> sums;                    // fréquence -> somme des réductions
 
     if (params.mode == DynamicNotchCore::modeAuto)
     {
-        // Première écoute de 3 s : les pics présents dès le début sont traités dès le début.
-        const auto listen = jmin (reader->lengthInSamples, (int64) (3.0 * reader->sampleRate));
+        // Première écoute (3 s, plus la patience) : les pics présents dès le début sont traités dès le début.
+        const auto listen = jmin (reader->lengthInSamples, (int64) ((3.0 + params.patienceSec) * reader->sampleRate));
         for (int64 pos = 0; pos < listen; pos += blockSize)
         {
             const int n = (int) jmin ((int64) blockSize, listen - pos);
             if (! reader->read (buffer.getArrayOfWritePointers(), r.channels, pos, n))
                 return fail (fr ("Erreur de lecture du fichier d'origine."));
-            core.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), n);
+            engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), n);
         }
-        core.restartKeepingPeaks();
+        engine.restartKeepingPeaks();
     }
     Random random (1);
     float peak = 0.0f;
@@ -74,7 +81,7 @@ OfflineRenderer::Result OfflineRenderer::render (AudioFormatManager& formats, co
         if (! reader->read (buffer.getArrayOfWritePointers(), r.channels, pos, n))
             return fail (fr ("Erreur de lecture du fichier d'origine."));
 
-        core.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), n);
+        engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), n);
         peak = jmax (peak, buffer.getMagnitude (0, n));
 
         // En mode Auto, une bande suit son pic : on regroupe par tranches de 50 Hz.
@@ -104,6 +111,7 @@ OfflineRenderer::Result OfflineRenderer::render (AudioFormatManager& formats, co
 
     r.peakDb = Decibels::gainToDecibels (peak, -200.0f);
     for (auto& [freq, sum] : sums)
-        r.bands.push_back ({ (float) freq, sum / (double) jmax ((int64) 1, blocks) });
+        if (params.mode != DynamicNotchCore::modeAuto || sum / (double) jmax ((int64) 1, blocks) >= 0.05)     // ignore les pics fugaces
+            r.bands.push_back ({ (float) freq, sum / (double) jmax ((int64) 1, blocks) });
     return r;
 }

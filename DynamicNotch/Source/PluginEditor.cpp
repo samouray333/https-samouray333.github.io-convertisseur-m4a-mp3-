@@ -19,8 +19,10 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
         { "qWide",        "Q wide",        "",    "Largeur de la zone de référence autour de chaque bande" },
         { "threshold",    "Threshold",     " dB", "Dépassement minimal avant d'agir. Plus haut = plus sélectif" },
         { "envelopeMs",   "Envelope",      " ms", "Lissage de la mesure : plus long = plus stable, plus lent" },
+        { "patience",     "Patience",      " s",  "Mode Auto : durée d'un pic avant d'agir. Plus long = épargne les notes tenues" },
         { "maxReduction", "Max reduction", " dB", "Plafond de réduction par bande" },
         { "slope",        "Slope",         "",    "Réduction appliquée par dB de dépassement" },
+        { "smooth",       "Smooth",        " dB", "Adoucit les résonances larges (voix nasillarde, cymbales dures). 0 = coupé" },
         { "outputGain",   "Output Gain",   " dB", "Compensation de niveau en sortie" },
     };
     for (size_t i = 0; i < knobs.size(); ++i)
@@ -38,26 +40,33 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
         k.slider.setTextValueSuffix (defs[i].suffix);
     }
     groups = { Group { "Bandes",                { 0, 1, 2 }, {} },
-               Group { fr ("Détection"),        { 3, 4, 5, 6 }, {} },
-               Group { fr ("Réduction"),        { 7, 8, 9 }, {} } };
+               Group { fr ("Détection"),        { 3, 4, 5, 6, 7 }, {} },
+               Group { fr ("Réduction"),        { 8, 9, 10, 11 }, {} } };
 
-    mode.addItemList ({ fr ("10 bandes préréglées"), "Peigne complet", fr ("Auto (cherche les pics)") }, 1);
+    mode.addItemList ({ fr ("10 bandes préréglées"), "Peigne complet", fr ("Auto (cherche les pics)"), fr ("Manuel (à la souris)") }, 1);
     mode.onChange = [this] { chooseMode(); };
     mode.setTitle ("Mode");
     addAndMakeVisible (mode);
     addAndMakeVisible (enable);
-    for (auto* b : { &presetButton, &abButton, &deltaButton, &linkButton })
+    for (auto* b : { &presetButton, &abButton, &undoButton, &redoButton, &freezeButton, &deltaButton, &linkButton })
         addAndMakeVisible (b);
     deltaButton.setClickingTogglesState (true);
     linkButton.setClickingTogglesState (true);
     linkButton.setColour (TextButton::buttonOnColourId, theme::accent.darker (0.6f));
     deltaButton.setTooltip (fr ("Fait entendre uniquement ce que le traitement enlève"));
     linkButton.setTooltip (fr ("Applique la même réduction à gauche et à droite"));
+    undoButton.setTooltip ("Annuler");
+    redoButton.setTooltip (fr ("Rétablir"));
+    freezeButton.setTooltip (fr ("Garde les bandes affichées et passe en mode Manuel pour les régler une à une"));
+    undoButton.onClick   = [this] { proc.undo.undo(); };
+    redoButton.onClick   = [this] { proc.undo.redo(); };
+    freezeButton.onClick = [this] { proc.freezeBands(); };
     abButton.setTooltip (fr ("Compare deux réglages : A et B"));
     enableAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "enable", enable);
     deltaAttachment  = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "delta", deltaButton);
     linkAttachment   = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "stereoLink", linkButton);
-    otherSlot = presets::capture (proc.apvts);
+    proc.undo.clearUndoHistory();
+    otherSlot = presets::capture (proc);
     presetButton.onClick = [this] { showPresets(); };
     abButton.onClick = [this] { toggleAB(); };
 
@@ -65,9 +74,9 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
     startTimerHz (10);
 
     setResizable (true, true);
-    setResizeLimits (900, 430, 1600, 1000);
-    setSize (jlimit (900, 1600, (int) proc.apvts.state.getProperty ("uiWidth", 960)),
-             jlimit (430, 1000, (int) proc.apvts.state.getProperty ("uiHeight", 540)));
+    setResizeLimits (1020, 430, 1600, 1000);
+    setSize (jlimit (1020, 1600, (int) proc.apvts.state.getProperty ("uiWidth", 1060)),
+             jlimit (430, 1000, (int) proc.apvts.state.getProperty ("uiHeight", 560)));
 }
 
 DynamicNotchEditor::~DynamicNotchEditor()
@@ -81,13 +90,24 @@ void DynamicNotchEditor::timerCallback()
     if (! mode.isPopupActive())
         mode.setSelectedId (current + 1, dontSendNotification);
 
-    for (size_t i = 0; i < 3; ++i)
+    // Les réglages sans effet dans le mode choisi sont grisés.
+    const bool automatic = current == DynamicNotchCore::modeAuto, comb = current == DynamicNotchCore::modeComb,
+               manual = current == DynamicNotchCore::modeManual;
+    auto show = [this] (size_t i, bool active)
     {
-        const bool comb = current == 1 || (current == DynamicNotchCore::modeAuto && i < 2);   // Step : peigne seul
-        knobs[i].slider.setEnabled (comb);
-        knobs[i].slider.setAlpha (comb ? 1.0f : 0.35f);
-        knobs[i].label.setAlpha (comb ? 1.0f : 0.35f);
-    }
+        knobs[i].slider.setEnabled (active);
+        knobs[i].slider.setAlpha (active ? 1.0f : 0.35f);
+        knobs[i].label.setAlpha (active ? 1.0f : 0.35f);
+    };
+    show (0, comb || automatic);
+    show (1, comb || automatic);
+    show (2, comb);
+    show (7, automatic);
+    show (8, ! manual);              // en manuel, chaque bande a son plafond
+
+    undoButton.setEnabled (proc.undo.canUndo());
+    redoButton.setEnabled (proc.undo.canRedo());
+    freezeButton.setEnabled (! manual);
 }
 
 void DynamicNotchEditor::chooseMode()
@@ -102,15 +122,17 @@ void DynamicNotchEditor::chooseMode()
         p->endChangeGesture();
     };
     const int choice = mode.getSelectedId() - 1;
+    proc.undo.beginNewTransaction();
+    set ("manual", choice == DynamicNotchCore::modeManual);
     set ("autoDetect", choice == DynamicNotchCore::modeAuto);
-    if (choice != DynamicNotchCore::modeAuto)
-        set ("mode", choice == 1);
+    if (choice <= DynamicNotchCore::modeComb)
+        set ("mode", choice == DynamicNotchCore::modeComb);
 }
 
 void DynamicNotchEditor::toggleAB()
 {
-    auto current = presets::capture (proc.apvts);
-    presets::apply (proc.apvts, otherSlot);
+    auto current = presets::capture (proc);
+    presets::apply (proc, otherSlot);
     otherSlot = std::move (current);
     abButton.setButtonText (abButton.getButtonText() == "A" ? "B" : "A");
 }
@@ -120,7 +142,7 @@ void DynamicNotchEditor::showPresets()
     PopupMenu menu;
     menu.addSectionHeader ("Usine");
     for (auto& preset : presets::factory())
-        menu.addItem (fr (preset.name), [this, &preset] { presets::apply (proc.apvts, preset.values); });
+        menu.addItem (fr (preset.name), [this, &preset] { presets::apply (proc, preset.values); });
 
     const auto files = presets::userFiles();
     if (! files.isEmpty())
@@ -130,7 +152,7 @@ void DynamicNotchEditor::showPresets()
         {
             presets::Values values;
             if (presets::load (file, values))
-                presets::apply (proc.apvts, values);
+                presets::apply (proc, values);
             else
                 AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, fr ("Préréglage illisible"), file.getFullPathName(), "OK", this);
         });
@@ -151,7 +173,7 @@ void DynamicNotchEditor::savePreset()
     chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
                           [this] (const FileChooser& c)
     {
-        if (c.getResult() != File() && ! presets::save (c.getResult().withFileExtension ("dnpreset"), presets::capture (proc.apvts)))
+        if (c.getResult() != File() && ! presets::save (c.getResult().withFileExtension ("dnpreset"), presets::capture (proc)))
             AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, fr ("Enregistrement impossible"), c.getResult().getFullPathName(), "OK", this);
     });
 }
@@ -177,12 +199,15 @@ void DynamicNotchEditor::resized()
 {
     auto area = getLocalBounds();
     auto top = area.removeFromTop (48).reduced (16, 9);
-    top.removeFromLeft (142);
+    top.removeFromLeft (138);
     enable.setBounds (top.removeFromLeft (84));
     auto place = [&top] (Component& c, int w) { c.setBounds (top.removeFromLeft (w)); top.removeFromLeft (8); };
     place (mode, 196);
     place (presetButton, 112);
-    place (abButton, 40);
+    place (abButton, 36);
+    place (undoButton, 34);
+    place (redoButton, 34);
+    place (freezeButton, 62);
     deltaButton.setBounds (top.removeFromRight (142));
     top.removeFromRight (8);
     linkButton.setBounds (top.removeFromRight (100));
@@ -193,7 +218,7 @@ void DynamicNotchEditor::resized()
     area.removeFromBottom (12);
     display.setBounds (area);
 
-    const int gap = 10, unit = (controls.getWidth() - 2 * gap) / 10;
+    const int gap = 10, unit = (controls.getWidth() - 2 * gap) / 12;
     for (auto& group : groups)
     {
         group.bounds = controls.removeFromLeft (&group == &groups.back() ? controls.getWidth()
