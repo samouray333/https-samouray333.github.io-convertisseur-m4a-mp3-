@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Runtime MSVC statique : aucun « Visual C++ Redistributable » à installer.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(DynamicNotch VERSION 1.0.0 LANGUAGES C CXX)
+project(DynamicNotch VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,7 +36,9 @@ set(DN_DEFINITIONS
 set(DN_SHARED_SOURCES
     Source/DynamicNotchCore.cpp
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/Presets.cpp
+    Source/SpectrumDisplay.cpp)
 
 # ---------------------------------------------------------------- Plugin VST3
 juce_add_plugin(DynamicNotch
@@ -59,6 +61,7 @@ target_compile_definitions(DynamicNotch PUBLIC ${DN_DEFINITIONS})
 target_link_libraries(DynamicNotch
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -80,6 +83,7 @@ target_include_directories(DynamicNotchApp PRIVATE Source)
 target_compile_definitions(DynamicNotchApp PRIVATE ${DN_DEFINITIONS})
 target_link_libraries(DynamicNotchApp PRIVATE
     juce::juce_audio_utils
+    juce::juce_dsp
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)

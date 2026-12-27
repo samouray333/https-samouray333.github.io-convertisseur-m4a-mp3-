@@ -4,77 +4,6 @@ using namespace juce;
 using theme::fr;
 
 //==============================================================================
-ReductionDisplay::ReductionDisplay (DynamicNotchProcessor& p) : proc (p)
-{
-    setOpaque (true);
-    startTimerHz (30);
-}
-
-void ReductionDisplay::timerCallback()
-{
-    const auto& core = proc.getCore();
-    for (int i = 0; i < core.getNumBands(); ++i)
-    {
-        auto& s = shown[(size_t) i];
-        const float now = core.getBandReductionDb (i);
-        s = now > s ? now : jmax (now, s * 0.85f);     // montée directe, retombée douce
-    }
-    repaint();
-}
-
-void ReductionDisplay::paint (Graphics& g)
-{
-    g.fillAll (theme::panel);
-    auto area = getLocalBounds().toFloat().reduced (12.0f, 8.0f);
-    auto axis = area.removeFromBottom (18.0f);
-    area.removeFromLeft (44.0f);
-    area.removeFromTop (6.0f);
-    area.removeFromBottom (8.0f);
-
-    const auto p = proc.getCoreParams();
-    const float scale = jmax (1.0f, p.maxReductionDb);
-    auto xFor = [&] (float f) { return area.getX() + area.getWidth() * std::log (f / 1000.0f) / std::log (20.0f); };
-
-    g.setFont (theme::font (12.0f));
-    for (float f : { 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f })
-    {
-        const float x = xFor (f);
-        g.setColour (theme::outline);
-        g.drawVerticalLine (roundToInt (x), area.getY(), area.getBottom());
-        g.setColour (theme::dim);
-        g.drawText (String (roundToInt (f / 1000.0f)) + " kHz",
-                    Rectangle<float> (jmin (x - 25.0f, axis.getRight() - 50.0f), axis.getY(), 50.0f, axis.getHeight()),
-                    Justification::centred);
-    }
-    for (int i = 0; i <= 2; ++i)
-    {
-        const float y = area.getY() + area.getHeight() * (float) i / 2.0f;
-        g.setColour (theme::outline);
-        g.drawHorizontalLine (roundToInt (y), area.getX(), area.getRight());
-        g.setColour (theme::dim);
-        g.drawText (i == 0 ? String ("0 dB") : String (-scale * (float) i / 2.0f, 1),
-                    Rectangle<float> (area.getX() - 48.0f, y - 8.0f, 42.0f, 16.0f), Justification::centredRight);
-    }
-
-    const auto& core = proc.getCore();
-    const int n = core.getNumBands();
-    const float width = n > 100 ? 2.0f : n > 20 ? 4.0f : 9.0f;
-    for (int i = 0; i < n; ++i)
-    {
-        const float x = xFor (core.getBandFrequency (i));
-        const float h = area.getHeight() * jlimit (0.0f, 1.0f, shown[(size_t) i] / scale);
-        g.setColour (p.enabled ? theme::accent : theme::dim);
-        g.fillRect (Rectangle<float> (x - width * 0.5f, area.getY(), width, jmax (2.0f, h)));
-    }
-
-    g.setColour (theme::dim);
-    if (n == 0)
-        g.drawText (fr ("Lancez la lecture pour voir la réduction par bande"), area, Justification::centred);
-    else if (! p.enabled)
-        g.drawText (fr ("Traitement désactivé"), area, Justification::centred);
-}
-
-//==============================================================================
 DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
     : AudioProcessorEditor (&p), proc (p), display (p)
 {
@@ -116,18 +45,29 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
     mode.setTitle ("Mode");
     addAndMakeVisible (mode);
     addAndMakeVisible (enable);
-    addAndMakeVisible (reset);
+    for (auto* b : { &presetButton, &abButton, &deltaButton, &linkButton })
+        addAndMakeVisible (b);
+    deltaButton.setClickingTogglesState (true);
+    linkButton.setClickingTogglesState (true);
+    linkButton.setColour (TextButton::buttonOnColourId, theme::accent.darker (0.6f));
+    deltaButton.setTooltip (fr ("Fait entendre uniquement ce que le traitement enlève"));
+    linkButton.setTooltip (fr ("Applique la même réduction à gauche et à droite"));
+    abButton.setTooltip (fr ("Compare deux réglages : A et B"));
     modeAttachment   = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "mode", mode);
     enableAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "enable", enable);
-    reset.onClick = [this] { resetToDefaults(); };
+    deltaAttachment  = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "delta", deltaButton);
+    linkAttachment   = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "stereoLink", linkButton);
+    otherSlot = presets::capture (proc.apvts);
+    presetButton.onClick = [this] { showPresets(); };
+    abButton.onClick = [this] { toggleAB(); };
 
     timerCallback();
     startTimerHz (10);
 
     setResizable (true, true);
-    setResizeLimits (760, 430, 1600, 1000);
-    setSize (jlimit (760, 1600, (int) proc.apvts.state.getProperty ("uiWidth", 900)),
-             jlimit (430, 1000, (int) proc.apvts.state.getProperty ("uiHeight", 500)));
+    setResizeLimits (900, 430, 1600, 1000);
+    setSize (jlimit (900, 1600, (int) proc.apvts.state.getProperty ("uiWidth", 960)),
+             jlimit (430, 1000, (int) proc.apvts.state.getProperty ("uiHeight", 540)));
 }
 
 DynamicNotchEditor::~DynamicNotchEditor()
@@ -146,14 +86,53 @@ void DynamicNotchEditor::timerCallback()
     }
 }
 
-void DynamicNotchEditor::resetToDefaults()
+void DynamicNotchEditor::toggleAB()
 {
-    for (auto* param : proc.getParameters())
+    auto current = presets::capture (proc.apvts);
+    presets::apply (proc.apvts, otherSlot);
+    otherSlot = std::move (current);
+    abButton.setButtonText (abButton.getButtonText() == "A" ? "B" : "A");
+}
+
+void DynamicNotchEditor::showPresets()
+{
+    PopupMenu menu;
+    menu.addSectionHeader ("Usine");
+    for (auto& preset : presets::factory())
+        menu.addItem (fr (preset.name), [this, &preset] { presets::apply (proc.apvts, preset.values); });
+
+    const auto files = presets::userFiles();
+    if (! files.isEmpty())
+        menu.addSectionHeader (fr ("Mes préréglages"));
+    for (auto& file : files)
+        menu.addItem (file.getFileNameWithoutExtension(), [this, file]
+        {
+            presets::Values values;
+            if (presets::load (file, values))
+                presets::apply (proc.apvts, values);
+            else
+                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, fr ("Préréglage illisible"), file.getFullPathName(), "OK", this);
+        });
+
+    menu.addSeparator();
+    menu.addItem (fr ("Enregistrer sous..."), [this] { savePreset(); });
+    if (! files.isEmpty())
+        menu.addItem (fr ("Ouvrir le dossier"), [] { presets::folder().revealToUser(); });
+
+    menu.setLookAndFeel (&look);
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (presetButton).withDeletionCheck (*this));
+}
+
+void DynamicNotchEditor::savePreset()
+{
+    presets::folder().createDirectory();
+    chooser = std::make_unique<FileChooser> (fr ("Enregistrer le préréglage"), presets::folder().getChildFile (fr ("Mon réglage.dnpreset")), "*.dnpreset");
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const FileChooser& c)
     {
-        param->beginChangeGesture();
-        param->setValueNotifyingHost (param->getDefaultValue());
-        param->endChangeGesture();
-    }
+        if (c.getResult() != File() && ! presets::save (c.getResult().withFileExtension ("dnpreset"), presets::capture (proc.apvts)))
+            AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, fr ("Enregistrement impossible"), c.getResult().getFullPathName(), "OK", this);
+    });
 }
 
 void DynamicNotchEditor::paint (Graphics& g)
@@ -177,10 +156,15 @@ void DynamicNotchEditor::resized()
 {
     auto area = getLocalBounds();
     auto top = area.removeFromTop (48).reduced (16, 9);
-    top.removeFromLeft (180);
-    enable.setBounds (top.removeFromLeft (90));
-    mode.setBounds (top.removeFromLeft (220));
-    reset.setBounds (top.removeFromRight (170));
+    top.removeFromLeft (142);
+    enable.setBounds (top.removeFromLeft (84));
+    auto place = [&top] (Component& c, int w) { c.setBounds (top.removeFromLeft (w)); top.removeFromLeft (8); };
+    place (mode, 196);
+    place (presetButton, 112);
+    place (abButton, 40);
+    deltaButton.setBounds (top.removeFromRight (142));
+    top.removeFromRight (8);
+    linkButton.setBounds (top.removeFromRight (100));
 
     area.reduce (16, 0);
     area.removeFromBottom (16);

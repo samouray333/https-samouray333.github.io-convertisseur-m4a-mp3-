@@ -74,6 +74,10 @@ private:
     void togglePlay();
     void toggleOriginal();
     void chooseExport();
+    void chooseBatchFolder (juce::Array<juce::File>);
+    bool readyToExport();
+    void startExport (juce::Array<juce::File> inputs, juce::Array<juce::File> outputs);
+    void showBatchReport (const ExportThread&);
     void finishExport();
     void showAudioSettings();
     void message (const juce::String& title, const juce::String& text, bool warning);

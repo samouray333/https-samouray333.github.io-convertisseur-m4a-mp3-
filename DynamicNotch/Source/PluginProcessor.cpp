@@ -11,7 +11,8 @@ DynamicNotchProcessor::DynamicNotchProcessor()
 {
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     raw = { get ("enable"), get ("outputGain"), get ("mode"), get ("fmin"), get ("fmax"), get ("step"),
-            get ("qNarrow"), get ("qWide"), get ("threshold"), get ("maxReduction"), get ("slope"), get ("envelopeMs") };
+            get ("qNarrow"), get ("qWide"), get ("threshold"), get ("maxReduction"), get ("slope"), get ("envelopeMs"),
+            get ("stereoLink"), get ("delta") };
 }
 
 // Les identifiants sont définitifs : en renommer un casserait les projets enregistrés.
@@ -40,6 +41,10 @@ AudioProcessorValueTreeState::ParameterLayout DynamicNotchProcessor::createLayou
     addFloat ("maxReduction", "Max reduction", "dB", 0.0f,    12.0f,    3.0f,     0.1f, 1);
     addFloat ("slope",        "Slope",         "",   0.1f,    3.0f,     1.0f,     0.1f, 1);
     addFloat ("envelopeMs",   "Envelope",      "ms", 5.0f,    500.0f,   50.0f,    1.0f, 0);
+
+    // Ajoutés en 1.1 : toujours à la fin, et désactivés pour ne pas changer les anciens projets.
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "stereoLink", 2 }, "Stereo Link", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "delta", 2 }, "Delta", false));
     return layout;
 }
 
@@ -58,6 +63,8 @@ DynamicNotchCore::Params DynamicNotchProcessor::getCoreParams() const
     p.maxReductionDb = raw.maxReduction->load();
     p.slope          = raw.slope->load();
     p.envelopeMs     = raw.envelopeMs->load();
+    p.stereoLink     = raw.stereoLink->load() > 0.5f;
+    p.delta          = raw.delta->load() > 0.5f;
     return p;
 }
 
@@ -84,7 +91,30 @@ void DynamicNotchProcessor::run (AudioBuffer<float>& buffer, bool bypassed)
     auto p = getCoreParams();
     p.enabled = p.enabled && ! bypassed;
     core.setParams (p);
+
+    int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+    const int channels = getMainBusNumOutputChannels();
+    if (tap.active.load())
+        tap.fifo.prepareToWrite (jmin (buffer.getNumSamples(), tap.fifo.getFreeSpace()), start1, size1, start2, size2);
+
+    auto copyTo = [&] (std::vector<float>& target)
+    {
+        const float scale = 1.0f / (float) channels;
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            const float* source = buffer.getReadPointer (ch);
+            auto add = ch == 0 ? static_cast<void (*) (float*, const float*, float, int)> (FloatVectorOperations::copyWithMultiply)
+                               : static_cast<void (*) (float*, const float*, float, int)> (FloatVectorOperations::addWithMultiply);
+            add (target.data() + start1, source, scale, size1);
+            add (target.data() + start2, source + size1, scale, size2);
+        }
+    };
+
+    const bool tapped = size1 + size2 > 0 && channels > 0;
+    if (tapped) copyTo (tap.before);
     core.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), buffer.getNumSamples());
+    if (tapped) copyTo (tap.after);
+    tap.fifo.finishedWrite (tapped ? size1 + size2 : 0);
 }
 
 void DynamicNotchProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)          { run (buffer, false); }

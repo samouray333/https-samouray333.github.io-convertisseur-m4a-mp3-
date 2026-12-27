@@ -106,6 +106,25 @@ int main()
                "resultat identique quelle que soit la taille de bloc");
     }
     {
+        Core::Params p, q; p.maxReductionDb = 12; q = p; q.delta = true;
+        auto in = noise (48000); const auto s = sine (9600, 48000, 48000, 0.05);
+        for (size_t i = 0; i < in.size(); ++i) in[i] += s[i];
+        const auto a = run (p, in, 48000), d = run (q, in, 48000); double worst = 0;
+        for (size_t i = 0; i < in.size(); ++i) worst = std::max (worst, (double) std::abs (a[i] + d[i] - in[i]));
+        check (worst < 1e-6 && rmsDb (d) > -60, "traite + retire = original, ecart max " + std::to_string (worst));
+    }
+    for (bool link : { false, true })
+    {
+        // Fort sifflement à gauche. À droite, témoin trop faible pour déclencher seul la réduction.
+        Core c; Core::Params p; p.maxReductionDb = 6; p.thresholdDb = 3; p.stereoLink = link; c.setParams (p); c.prepare (48000, 512, 2);
+        auto r = noise (96000, 5, 0.01), l = r; const auto s = sine (9600, 48000, 96000);
+        for (size_t i = 0; i < l.size(); ++i) { l[i] += s[i]; r[i] += 0.0016f * s[i]; }
+        const auto r0 = r;
+        float* io[] = { l.data(), r.data() }; c.process (io, io, 96000);
+        const double d = level (r, 9600, 48000) - level (r0, 9600, 48000);
+        check (link ? std::abs (d + 6) < 0.3 : std::abs (d) < 1.0, std::string (link ? "stereo liee" : "stereo separee") + " : canal droit " + num (d) + " dB");
+    }
+    {
         Core c; c.prepare (48000, 512, 1); Core::Params p;
         const auto in = sine (200, 48000, 48000, 0.5); Buf out (in.size()); double worst = 0;
         for (size_t pos = 0, k = 0; pos + 480 <= in.size(); pos += 480, ++k)
@@ -126,7 +145,7 @@ int main()
         {
             Core::Params p; p.enabled = u (r) > 0.1f; p.mode = u (r) > 0.5f; p.fmin = 1000 + 4000 * u (r); p.fmax = 8000 + 12000 * u (r);
             p.step = 100 + 300 * u (r); p.qNarrow = 50 + 350 * u (r); p.qWide = 1 + 9 * u (r); p.thresholdDb = -20 + 40 * u (r);
-            p.maxReductionDb = 12 * u (r); p.slope = 0.1f + 2.9f * u (r); p.envelopeMs = 5 + 495 * u (r); p.outputGainDb = 0;
+            p.maxReductionDb = 12 * u (r); p.slope = 0.1f + 2.9f * u (r); p.envelopeMs = 5 + 495 * u (r); p.outputGainDb = 0; p.stereoLink = u (r) > 0.5f; p.delta = u (r) > 0.7f;
             c.setParams (p); float* io[] = { &l[(size_t) b * 64], &rr[(size_t) b * 64] }; c.process (io, io, 64);
         }
         for (auto* v : { &l, &rr }) for (size_t i = 100000; i < v->size(); ++i) { ok = ok && std::isfinite ((*v)[i]); peak = std::max (peak, std::abs ((*v)[i])); }

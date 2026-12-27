@@ -6,6 +6,11 @@ Plugin **VST3** et **application Windows** (64 bits) qui détectent et atténuen
 
 Prendre `DynamicNotch-Setup-x.y.z.exe` dans les Releases du dépôt. Il installe l'application dans `C:\Program Files\DynamicNotch` et le plugin dans `C:\Program Files\Common Files\VST3`. Les réglages de l'application sont dans `%APPDATA%\DynamicNotch`.
 
+## Versions
+
+- **1.1.0** : spectre avant/après, écoute du retiré, préréglages d'usine et personnels, comparaison A/B, stéréo liée, export de plusieurs fichiers. Les projets de la 1.0 s'ouvrent sans changement de son.
+- **1.0.0** : première version.
+
 ## Compiler
 
 Prérequis : Visual Studio 2022 ou plus récent (développement Desktop C++), CMake 3.22+, Git.
@@ -33,7 +38,7 @@ Un commit dont le message contient `[release]` publie la version indiquée dans 
 | Dossier | Rôle |
 |---|---|
 | `Source/DynamicNotchCore.*` | DSP pur, sans JUCE |
-| `Source/Plugin*`, `Theme.h` | Plugin et interface, partagés avec l'application |
+| `Source/Plugin*`, `SpectrumDisplay.*`, `Presets.*`, `Theme.h` | Plugin et interface, partagés avec l'application |
 | `App/` | Application : lecture, export, ligne de commande |
 | `tests/` | Tests du DSP et test de bout en bout |
 | `installer/` | Script NSIS |
@@ -44,7 +49,7 @@ Un commit dont le message contient `[release]` publie la version indiquée dans 
 ```
 DynamicNotch.exe --render entree.wav sortie.wav [--comb] [--bits 16|24|32] [--max dB] [--threshold dB]
     [--slope x] [--q-narrow x] [--q-wide x] [--envelope ms] [--fmin Hz] [--fmax Hz] [--step Hz]
-    [--gain dB] [--log rapport.txt]
+    [--gain dB] [--link] [--log rapport.txt]
 ```
 
 ## Écarts avec le document technique d'origine

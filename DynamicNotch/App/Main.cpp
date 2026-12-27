@@ -7,7 +7,7 @@ using theme::fr;
       DynamicNotch.exe fichier.wav                        ouvre le fichier
       DynamicNotch.exe --render entree sortie.wav [options]
           --comb  --bits 16|24|32  --max dB  --threshold dB  --slope x  --q-narrow x  --q-wide x
-          --envelope ms  --fmin Hz  --fmax Hz  --step Hz  --gain dB  --log rapport.txt
+          --envelope ms  --fmin Hz  --fmax Hz  --step Hz  --gain dB  --link  --log rapport.txt
       DynamicNotch.exe --screenshot image.png [fichier]   capture de l'interface (tests)  */
 class DynamicNotchApplication : public JUCEApplication
 {
@@ -41,20 +41,8 @@ public:
         const auto file = args[screenshot ? 2 : 0].unquoted();
         const bool loaded = file.isNotEmpty() && content.loadFile (File::getCurrentWorkingDirectory().getChildFile (file));
 
-        if (screenshot && loaded)
-            content.playWithoutDevice (3.0);
-
         if (screenshot)
-            Timer::callAfterDelay (1500, [this, path = args[1].unquoted()]
-            {
-                auto& c = window->content();
-                const auto image = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
-                const auto target = File::getCurrentWorkingDirectory().getChildFile (path);
-                target.deleteFile();
-                FileOutputStream stream (target);
-                setApplicationReturnValue (stream.openedOk() && PNGImageFormat().writeImageToStream (image, stream) ? 0 : 1);
-                quit();
-            });
+            Timer::callAfterDelay (1500, [this, loaded, path = args[1].unquoted()] { playThenCapture (path, loaded ? 60 : 0); });
     }
 
     void shutdown() override
@@ -75,6 +63,24 @@ public:
     }
 
 private:
+    // Lit environ 2 s par petits pas, pour que le spectre et les barres soient vivants sur l'image.
+    void playThenCapture (const String& path, int stepsLeft)
+    {
+        auto& c = window->content();
+        if (stepsLeft > 0)
+        {
+            c.playWithoutDevice (0.035);
+            Timer::callAfterDelay (35, [this, path, stepsLeft] { playThenCapture (path, stepsLeft - 1); });
+            return;
+        }
+        const auto image = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
+        const auto target = File::getCurrentWorkingDirectory().getChildFile (path);
+        target.deleteFile();
+        FileOutputStream stream (target);
+        setApplicationReturnValue (stream.openedOk() && PNGImageFormat().writeImageToStream (image, stream) ? 0 : 1);
+        quit();
+    }
+
     static int render (const StringArray& args)
     {
         auto value = [&args] (const char* name) { const int i = args.indexOf (name); return i >= 0 ? args[i + 1].unquoted() : String(); };
@@ -85,6 +91,7 @@ private:
 
         DynamicNotchCore::Params p;
         p.mode = args.contains ("--comb") ? 1 : 0;
+        p.stereoLink = args.contains ("--link");
         const std::pair<const char*, float*> numbers[] = {
             { "--max", &p.maxReductionDb }, { "--threshold", &p.thresholdDb }, { "--slope", &p.slope },
             { "--q-narrow", &p.qNarrow }, { "--q-wide", &p.qWide }, { "--envelope", &p.envelopeMs },
@@ -131,7 +138,7 @@ private:
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent (settings, openAudioDevice), true);
             setResizable (true, false);
-            setResizeLimits (860, 640, 2400, 1600);
+            setResizeLimits (932, 700, 2400, 1600);
             centreWithSize (getWidth(), getHeight());
             if (openAudioDevice)
                 restoreWindowStateFromString (settings.getValue ("window"));

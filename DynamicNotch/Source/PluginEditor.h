@@ -1,20 +1,6 @@
 #pragma once
-#include "PluginProcessor.h"
-#include "Theme.h"
-
-/** Barres de réduction en temps réel, une par bande, sur un axe de fréquence logarithmique. */
-class ReductionDisplay : public juce::Component, private juce::Timer
-{
-public:
-    explicit ReductionDisplay (DynamicNotchProcessor&);
-    void paint (juce::Graphics&) override;
-
-private:
-    void timerCallback() override;
-
-    DynamicNotchProcessor& proc;
-    std::array<float, DynamicNotchCore::maxBands> shown {};
-};
+#include "Presets.h"
+#include "SpectrumDisplay.h"
 
 class DynamicNotchEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -35,17 +21,22 @@ private:
     struct Group { juce::String title; std::vector<int> knobs; juce::Rectangle<int> bounds; };
 
     void timerCallback() override;
-    void resetToDefaults();
+    void showPresets();
+    void savePreset();
+    void toggleAB();
 
     theme::Look look;
     DynamicNotchProcessor& proc;
-    ReductionDisplay display;
+    SpectrumDisplay display;
     std::array<Knob, 10> knobs;
     std::array<Group, 3> groups;
     juce::ToggleButton enable { "Enable" };
     juce::ComboBox mode;
-    juce::TextButton reset { theme::fr ("Réglages par défaut") };
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableAttachment;
+    juce::TextButton presetButton { theme::fr ("Préréglages") }, abButton { "A" },
+                     deltaButton { theme::fr ("Écouter le retiré") }, linkButton { theme::fr ("Stéréo liée") };
+    presets::Values otherSlot;          // réglages de l'emplacement A ou B non affiché
+    std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableAttachment, deltaAttachment, linkAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     juce::TooltipWindow tooltips { this, 500 };
 

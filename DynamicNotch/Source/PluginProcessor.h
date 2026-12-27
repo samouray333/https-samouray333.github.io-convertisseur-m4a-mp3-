@@ -2,6 +2,15 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "DynamicNotchCore.h"
 
+/** Passe le signal avant/après du thread audio à l'affichage, sans verrou. */
+struct SpectrumTap
+{
+    static constexpr int capacity = 32768;
+    juce::AbstractFifo fifo { capacity };
+    std::vector<float> before = std::vector<float> (capacity), after = std::vector<float> (capacity);
+    std::atomic<bool> active { false };      // vrai seulement quand un affichage lit les données
+};
+
 class DynamicNotchProcessor : public juce::AudioProcessor
 {
 public:
@@ -38,6 +47,7 @@ public:
     const DynamicNotchCore& getCore() const { return core; }
 
     juce::AudioProcessorValueTreeState apvts;
+    SpectrumTap tap;
 
 private:
     void run (juce::AudioBuffer<float>&, bool bypassed);
@@ -48,7 +58,7 @@ private:
     struct RawParams
     {
         std::atomic<float> *enable, *outputGain, *mode, *fmin, *fmax, *step, *qNarrow, *qWide,
-                           *threshold, *maxReduction, *slope, *envelopeMs;
+                           *threshold, *maxReduction, *slope, *envelopeMs, *stereoLink, *delta;
     } raw;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicNotchProcessor)

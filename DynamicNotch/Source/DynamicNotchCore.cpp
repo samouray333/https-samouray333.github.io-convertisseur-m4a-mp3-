@@ -50,6 +50,7 @@ void DynamicNotchCore::reset()
     clearBands (0, maxBands);
     controlCounter = 0;
     mix  = params.enabled ? 1.0 : 0.0;
+    deltaMix = params.delta ? 1.0 : 0.0;
     gain = gainTarget;
 }
 
@@ -141,25 +142,41 @@ void DynamicNotchCore::rebuildBands()
     shownBands.store (count, std::memory_order_relaxed);
 }
 
-void DynamicNotchCore::updateGains (Channel& c)
+void DynamicNotchCore::updateGains()
 {
     const double offsetDb = 10.0 * std::log10 (params.qNarrow / params.qWide);
     const double maxRed = params.maxReductionDb;
 
-    for (size_t i = 0; i < (size_t) numBands; ++i)
+    for (int ch = 0; ch < numChannels; ++ch)
     {
-        double red = 0.0;
-
-        if (c.envN[i] + c.envW[i] > 1.0e-12)       // -120 dBFS : silence, on ne touche à rien
+        auto& c = channels[(size_t) ch];
+        for (size_t i = 0; i < (size_t) numBands; ++i)
         {
-            const double excess = 10.0 * std::log10 ((c.envN[i] + 1.0e-18) / (c.envW[i] + 1.0e-18)) + offsetDb;
-            red = std::clamp (excess - params.thresholdDb, 0.0, maxRed);
-            red = std::min (red * params.slope, maxRed);
-        }
+            double red = 0.0;
 
-        c.redDb[i] = red;
-        const double target = red > 0.0 ? (1.0 - std::pow (10.0, -red / 20.0)) * invOverlap[i] : 0.0;
-        c.gInc[i] = (target - c.g[i]) / controlInterval;
+            if (c.envN[i] + c.envW[i] > 1.0e-12)       // -120 dBFS : silence, on ne touche à rien
+            {
+                const double excess = 10.0 * std::log10 ((c.envN[i] + 1.0e-18) / (c.envW[i] + 1.0e-18)) + offsetDb;
+                red = std::clamp (excess - params.thresholdDb, 0.0, maxRed);
+                red = std::min (red * params.slope, maxRed);
+            }
+            c.redDb[i] = red;
+        }
+    }
+
+    if (params.stereoLink && numChannels == 2)
+        for (size_t i = 0; i < (size_t) numBands; ++i)
+            channels[0].redDb[i] = channels[1].redDb[i] = std::max (channels[0].redDb[i], channels[1].redDb[i]);
+
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto& c = channels[(size_t) ch];
+        for (size_t i = 0; i < (size_t) numBands; ++i)
+        {
+            const double red = c.redDb[i];
+            const double target = red > 0.0 ? (1.0 - std::pow (10.0, -red / 20.0)) * invOverlap[i] : 0.0;
+            c.gInc[i] = (target - c.g[i]) / controlInterval;
+        }
     }
 }
 
@@ -169,6 +186,7 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
         return;
 
     const double mixTarget = params.enabled ? 1.0 : 0.0;
+    const double deltaTarget = params.delta ? 1.0 : 0.0;
 
     if (mix == 0.0 && mixTarget == 0.0)            // bypass établi : copie exacte
     {
@@ -177,6 +195,7 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
                 std::memcpy (out[ch], in[ch], sizeof (float) * (size_t) numSamples);
         clearBands (0, numBands);
         gain = gainTarget;
+        deltaMix = deltaTarget;
         publishMeters (false);
         return;
     }
@@ -188,13 +207,13 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
     {
         if (controlCounter == 0)
         {
-            for (int ch = 0; ch < numChannels; ++ch)
-                updateGains (channels[(size_t) ch]);
+            updateGains();
             controlCounter = controlInterval;
         }
         --controlCounter;
 
         mix = mixTarget > mix ? std::min (1.0, mix + mixStep) : std::max (mixTarget, mix - mixStep);
+        deltaMix = deltaTarget > deltaMix ? std::min (1.0, deltaMix + mixStep) : std::max (deltaTarget, deltaMix - mixStep);
         gain += gainCoef * (gainTarget - gain);
         if (std::abs (gainTarget - gain) < 1.0e-7)
             gain = gainTarget;
@@ -227,9 +246,12 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
                 sub[i]     = c.g[i] * yn;
             }
 
-            double y = x;
+            double removed = 0.0;
             for (size_t i = 0; i < nb; ++i)
-                y -= sub[i];
+                removed += sub[i];
+
+            double y = x - removed;
+            y += deltaMix * (removed - y);
 
             out[ch][s] = (float) (x + mix * (y * gain - x));
         }

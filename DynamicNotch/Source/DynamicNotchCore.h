@@ -30,6 +30,8 @@ public:
         float fmax            = 15800.0f;
         float step            = 200.0f;
         float outputGainDb    = 0.0f;
+        bool  stereoLink      = false;   // même réduction sur les deux canaux
+        bool  delta           = false;   // sort seulement ce qui est retiré
     };
 
     // Pire cas permis par les réglages : 1000 à 20000 Hz par pas de 100 = 191 bandes.
@@ -58,7 +60,7 @@ private:
 
     static Params sanitise (Params p);
     void rebuildBands();
-    void updateGains (Channel&);
+    void updateGains();
     void clearBands (int first, int last);
     void publishMeters (bool active);
 
@@ -69,6 +71,7 @@ private:
     int    controlCounter = 0;
     double envCoef = 0.0;
     double mix = 1.0, mixStep = 0.0;       // fondu du bypass
+    double deltaMix = 0.0;                 // fondu vers l'écoute du retiré
     double gain = 1.0, gainTarget = 1.0, gainCoef = 0.0;
 
     Lane freq {}, invOverlap {};

@@ -84,7 +84,7 @@ void WaveformView::paint (Graphics& g)
     {
         g.setColour (theme::dim);
         g.setFont (theme::font (16.0f));
-        g.drawText (fr ("Glissez un fichier audio ici, ou cliquez sur Ouvrir"), getLocalBounds(), Justification::centred);
+        g.drawText (fr ("Glissez un fichier ici pour l'écouter, ou plusieurs pour les traiter d'un coup"), getLocalBounds(), Justification::centred);
         return;
     }
     g.setColour (theme::accent.withAlpha (0.75f));
@@ -102,25 +102,28 @@ void WaveformView::paint (Graphics& g)
 class MainComponent::ExportThread : public Thread
 {
 public:
-    ExportThread (AudioFormatManager& f, File in, File out, DynamicNotchCore::Params p, int b)
-        : Thread ("Export"), formats (f), input (std::move (in)), output (std::move (out)), params (p), bits (b) {}
+    ExportThread (AudioFormatManager& f, Array<File> in, Array<File> out, DynamicNotchCore::Params p, int b)
+        : Thread ("Export"), inputs (std::move (in)), outputs (std::move (out)), bits (b), formats (f), params (p) {}
     ~ExportThread() override { stopThread (10000); }
 
     void run() override
     {
-        result = OfflineRenderer::render (formats, input, output, params, bits, [this] (double v)
-        {
-            done = v;
-            return ! threadShouldExit();
-        });
+        for (int i = 0; i < inputs.size() && ! threadShouldExit(); ++i)
+            results.push_back (OfflineRenderer::render (formats, inputs[i], outputs[i], params, bits, [this, i] (double v)
+            {
+                done = (i + v) / inputs.size();
+                return ! threadShouldExit();
+            }));
     }
 
-    AudioFormatManager& formats;
-    const File input, output;
-    const DynamicNotchCore::Params params;
+    const Array<File> inputs, outputs;
     const int bits;
     std::atomic<double> done { 0.0 };
-    OfflineRenderer::Result result;
+    std::vector<OfflineRenderer::Result> results;       // à lire une fois le thread terminé
+
+private:
+    AudioFormatManager& formats;
+    const DynamicNotchCore::Params params;
 };
 
 //==============================================================================
@@ -188,7 +191,7 @@ MainComponent::MainComponent (PropertiesFile& s, bool openAudioDevice) : setting
     setWantsKeyboardFocus (true);
     updateButtons();
     startTimerHz (15);
-    setSize (960, 740);
+    setSize (980, 780);
 }
 
 MainComponent::~MainComponent()
@@ -218,8 +221,11 @@ void MainComponent::playWithoutDevice (double seconds)
 {
     constexpr int block = 512;
     constexpr double rate = 48000.0;
-    player.prepareToPlay (block, rate);
-    player.transport.start();
+    if (! player.transport.isPlaying())
+    {
+        player.prepareToPlay (block, rate);
+        player.transport.start();
+    }
     AudioBuffer<float> buffer (2, block);
     for (int i = 0; i < roundToInt (seconds * rate / block); ++i)
     {
@@ -316,23 +322,40 @@ void MainComponent::chooseFile()
     chooser = std::make_unique<FileChooser> ("Ouvrir un fichier audio",
         File (settings.getValue ("lastFolder", File::getSpecialLocation (File::userMusicDirectory).getFullPathName())),
         formats.getWildcardForAllFormats());
-    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c)
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles
+                              | FileBrowserComponent::canSelectMultipleItems, [this] (const FileChooser& c)
     {
-        if (c.getResult() != File())
-            loadFile (c.getResult());
+        const auto files = c.getResults();
+        if (files.size() == 1)     loadFile (files[0]);
+        else if (files.size() > 1) chooseBatchFolder (files);
     });
+}
+
+bool MainComponent::readyToExport()
+{
+    if (exporter != nullptr)
+        return false;
+    if (processor.getCoreParams().enabled)
+        return true;
+    message (fr ("Traitement désactivé"), fr ("La case Enable est décochée : l'export serait identique à l'original. "
+                                              "Cochez-la puis relancez l'export."), true);
+    return false;
+}
+
+void MainComponent::startExport (Array<File> inputs, Array<File> outputs)
+{
+    auto params = processor.getCoreParams();
+    params.delta = false;          // l'écoute du retiré ne sert qu'à régler, jamais à exporter
+    progress = 0.0;
+    exporter = std::make_unique<ExportThread> (formats, std::move (inputs), std::move (outputs), params, bitsBox.getSelectedId());
+    exporter->startThread();
+    updateButtons();
 }
 
 void MainComponent::chooseExport()
 {
-    if (readerSource == nullptr || exporter != nullptr)
+    if (readerSource == nullptr || ! readyToExport())
         return;
-    if (! processor.getCoreParams().enabled)
-    {
-        message (fr ("Traitement désactivé"), fr ("La case Enable est décochée : l'export serait identique à l'original. "
-                                                  "Cochez-la puis relancez l'export."), true);
-        return;
-    }
 
     const File folder (settings.getValue ("exportFolder", currentFile.getParentDirectory().getFullPathName()));
     chooser = std::make_unique<FileChooser> (fr ("Exporter le fichier traité"),
@@ -344,21 +367,74 @@ void MainComponent::chooseExport()
             return;
         const auto out = c.getResult().withFileExtension ("wav");
         settings.setValue ("exportFolder", out.getParentDirectory().getFullPathName());
-        progress = 0.0;
-        exporter = std::make_unique<ExportThread> (formats, currentFile, out, processor.getCoreParams(), bitsBox.getSelectedId());
-        exporter->startThread();
-        updateButtons();
+        startExport ({ currentFile }, { out });
     });
+}
+
+void MainComponent::chooseBatchFolder (Array<File> inputs)
+{
+    if (! readyToExport())
+        return;
+
+    chooser = std::make_unique<FileChooser> (fr ("Dossier où exporter les ") + String (inputs.size()) + " fichiers",
+        File (settings.getValue ("exportFolder", inputs[0].getParentDirectory().getFullPathName())));
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this, inputs] (const FileChooser& c)
+    {
+        const auto folder = c.getResult();
+        if (folder == File() || exporter != nullptr)
+            return;
+        settings.setValue ("exportFolder", folder.getFullPathName());
+
+        Array<File> outputs;       // jamais d'écrasement : « nom_DynamicNotch (2).wav » si le nom est pris
+        for (auto& in : inputs)
+        {
+            const auto name = in.getFileNameWithoutExtension() + "_DynamicNotch";
+            auto out = folder.getChildFile (name + ".wav");
+            for (int i = 2; out.exists() || outputs.contains (out); ++i)
+                out = folder.getChildFile (name + " (" + String (i) + ").wav");
+            outputs.add (out);
+        }
+        startExport (inputs, outputs);
+    });
+}
+
+void MainComponent::showBatchReport (const ExportThread& batch)
+{
+    int ok = 0;
+    String problems;
+    for (size_t i = 0; i < batch.results.size(); ++i)
+    {
+        const auto& r = batch.results[i];
+        const auto name = batch.inputs[(int) i].getFileName();
+        if (r.ok())
+            ++ok;
+        if (r.error.isNotEmpty())
+            problems << "\n" << name << " : " << r.error;
+        else if (r.ok() && batch.bits != 32 && r.peakDb > 0.0f)
+            problems << "\n" << name << fr (" : saturé, baissez Output Gain ou exportez en 32 bits flottant");
+    }
+    const bool complete = ok == batch.inputs.size();
+    String text = String (ok) + " fichier(s) sur " + String (batch.inputs.size()) + fr (" exportés dans :\n")
+                + batch.outputs[0].getParentDirectory().getFullPathName();
+    if (problems.isNotEmpty())
+        text << "\n" << problems;
+    message (complete ? fr ("Export terminé") : fr ("Export incomplet"), text, ! complete || problems.isNotEmpty());
 }
 
 void MainComponent::finishExport()
 {
     const std::unique_ptr<ExportThread> done (std::move (exporter));
     updateButtons();
-    const auto& r = done->result;
 
-    if (r.cancelled)
+    if (done->inputs.size() > 1)
+    {
+        showBatchReport (*done);
         return;
+    }
+    if (done->results.empty() || done->results[0].cancelled)
+        return;
+
+    const auto& r = done->results[0];
     if (! r.ok())
     {
         message (fr ("L'export a échoué"), r.error, true);
@@ -367,7 +443,7 @@ void MainComponent::finishExport()
 
     auto bands = r.bands;
     std::sort (bands.begin(), bands.end(), [] (auto& a, auto& b) { return a.meanReductionDb > b.meanReductionDb; });
-    String text = done->output.getFullPathName() + "\n\n" + fr ("Bandes les plus réduites (moyenne) :\n");
+    String text = done->outputs[0].getFullPathName() + "\n\n" + fr ("Bandes les plus réduites (moyenne) :\n");
     for (size_t i = 0; i < jmin ((size_t) 5, bands.size()); ++i)
         text << "  " << String (roundToInt (bands[i].freq)) << " Hz : -" << String (bands[i].meanReductionDb, 1) << " dB\n";
     text << fr ("\nCrête de sortie : ") << String (r.peakDb, 1) << " dBFS";
@@ -405,9 +481,16 @@ void MainComponent::filesDropped (const StringArray& files, int, int)
     dragging = false;
     repaint();
     if (files.size() == 1)
+    {
         loadFile (File (files[0]));
-    else
-        message (fr ("Un fichier à la fois"), fr ("Déposez un seul fichier audio."), true);
+        return;
+    }
+    Array<File> inputs;
+    for (auto& path : files)
+        if (const File file (path); file.existsAsFile())
+            inputs.add (file);
+    if (! inputs.isEmpty())
+        chooseBatchFolder (inputs);
 }
 
 bool MainComponent::keyPressed (const KeyPress& key)
