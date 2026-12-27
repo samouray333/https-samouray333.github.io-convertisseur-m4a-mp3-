@@ -1,0 +1,165 @@
+"""Génère les deux PDF (pip install reportlab). Usage : python docs/make_pdfs.py"""
+import pathlib, re
+from PIL import Image as PILImage
+from reportlab.lib.colors import HexColor, white
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import cm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, KeepTogether, NextPageTemplate, PageBreak,
+                                PageTemplate, Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus.tableofcontents import TableOfContents
+
+HERE = pathlib.Path(__file__).parent
+VERSION = re.search(r"project\(DynamicNotch VERSION ([\d.]+)", (HERE.parent / "CMakeLists.txt").read_text("utf-8")).group(1)
+DATE = "27 décembre 2026"
+F = "/usr/share/fonts/truetype/liberation/LiberationSans-"
+pdfmetrics.registerFont(TTFont("R", F + "Regular.ttf")); pdfmetrics.registerFont(TTFont("B", F + "Bold.ttf"))
+pdfmetrics.registerFontFamily("R", normal="R", bold="B")
+DARK, TEAL, GREY = HexColor("#16181d"), HexColor("#127a70"), HexColor("#5a6272")
+P  = ParagraphStyle("p", fontName="R", fontSize=10.5, leading=15, spaceAfter=7)
+LI = ParagraphStyle("li", parent=P, leftIndent=14, bulletIndent=2, spaceAfter=4)
+H1 = ParagraphStyle("h1", fontName="B", fontSize=16, leading=20, textColor=TEAL, spaceBefore=16, spaceAfter=8, keepWithNext=1)
+H2 = ParagraphStyle("h2", fontName="B", fontSize=12, leading=16, spaceBefore=8, spaceAfter=4, keepWithNext=1)
+C  = ParagraphStyle("c", parent=P, fontSize=9, leading=12, spaceAfter=0)
+CH = ParagraphStyle("ch", parent=C, fontName="B", textColor=white)
+CAP = ParagraphStyle("cap", parent=C, textColor=GREY, alignment=1, spaceAfter=10)
+
+class Doc(BaseDocTemplate):
+    def __init__(self, path, title, subtitle):
+        super().__init__(str(path), pagesize=A4, title=f"DynamicNotch {VERSION} : {title}", author="DynamicNotch",
+                         leftMargin=2*cm, rightMargin=2*cm, topMargin=2*cm, bottomMargin=2*cm)
+        frame = Frame(self.leftMargin, self.bottomMargin, self.width, self.height, id="f", leftPadding=0, rightPadding=0)
+        def cover(c, d):
+            w, h = A4
+            c.setFillColor(DARK); c.rect(0, 0, w, h, stroke=0, fill=1)
+            c.drawImage(str(HERE.parent / "assets/icon.png"), w/2 - 2.6*cm, h - 11*cm, 5.2*cm, 5.2*cm, mask="auto")
+            c.setFillColor(white); c.setFont("B", 34); c.drawCentredString(w/2, h - 13.6*cm, "DynamicNotch")
+            c.setFont("R", 19); c.setFillColor(HexColor("#35c4b5")); c.drawCentredString(w/2, h - 15*cm, title)
+            c.setFont("R", 12); c.setFillColor(HexColor("#b6bdca")); c.drawCentredString(w/2, h - 16.1*cm, subtitle)
+            c.drawCentredString(w/2, 2.5*cm, f"Version {VERSION}, {DATE}")
+        def page(c, d):
+            c.setFont("R", 8.5); c.setFillColor(GREY)
+            c.drawString(2*cm, 1.1*cm, f"DynamicNotch {VERSION}, {title}"); c.drawRightString(A4[0] - 2*cm, 1.1*cm, str(d.page))
+        self.addPageTemplates([PageTemplate("cover", [frame], onPage=cover), PageTemplate("page", [frame], onPage=page)])
+    def afterFlowable(self, f):
+        if isinstance(f, Paragraph) and f.style.name == "h1":
+            key = f"s{self.page}-{id(f)}"; self.canv.bookmarkPage(key)
+            self.notify("TOCEntry", (0, f.getPlainText(), self.page, key))
+
+def bullets(*items): return [Paragraph(i, LI, bulletText="•") for i in items]
+def steps(*items):   return [Paragraph(t, LI, bulletText=f"{n}.") for n, t in enumerate(items, 1)]
+def table(head, rows, widths):
+    t = Table([[Paragraph(x, CH) for x in head]] + [[Paragraph(x, C) for x in r] for r in rows], [w*cm for w in widths], repeatRows=1)
+    t.setStyle(TableStyle([("BACKGROUND", (0,0), (-1,0), TEAL), ("ROWBACKGROUNDS", (0,1), (-1,-1), [white, HexColor("#f1f5f6")]),
+        ("LINEBELOW", (0,0), (-1,-1), .4, HexColor("#cfd6dc")), ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+        ("TOPPADDING", (0,0), (-1,-1), 5), ("BOTTOMPADDING", (0,0), (-1,-1), 5)]))
+    return [t, Spacer(1, 10)]
+def picture(name, caption, width=15.5):
+    w, h = PILImage.open(HERE / "images" / name).size
+    img = Image(str(HERE / "images" / name), width*cm, width*cm*h/w)
+    img.keepWithNext = 1
+    return [img, Paragraph(caption, CAP)]
+def build(filename, title, subtitle, story):
+    toc = TableOfContents(); toc.levelStyles = [ParagraphStyle("t", fontName="R", fontSize=11.5, leading=21)]
+    head = ParagraphStyle("toc", parent=H1, spaceBefore=0)
+    Doc(HERE / filename, title, subtitle).multiBuild(
+        [NextPageTemplate("page"), PageBreak(), Paragraph("Sommaire", head), toc, PageBreak()] + story)
+
+# ------------------------------------------------------------------ Tuto
+t = [Paragraph("1. À quoi ça sert", H1),
+ Paragraph("DynamicNotch repère des pics très étroits dans l'aigu d'un son (sifflements, résonances, composantes répétées à intervalle régulier) et les baisse seulement quand ils dépassent ce qui les entoure. Le reste du son n'est presque pas touché.", P),
+ Paragraph("Il existe sous deux formes, installées ensemble :", P)] + bullets(
+ "<b>l'application Windows</b>, pour ouvrir un fichier, l'écouter, régler et exporter ;",
+ "<b>le plugin VST3</b>, pour FL Studio, REAPER, Cubase, Ableton Live et les autres DAW.")
+t += [Paragraph("2. Installation", H1)] + steps(
+ f"Lancez <b>DynamicNotch-Setup-{VERSION}.exe</b>.",
+ "L'application n'est pas signée : si Windows affiche « Windows a protégé votre ordinateur », cliquez sur « Informations complémentaires » puis « Exécuter quand même ».",
+ "Acceptez la demande de droits administrateur : elle est nécessaire pour écrire dans le dossier VST3 commun.",
+ "Laissez cochés « Application » et « Plugin VST3 », puis cliquez sur Installer.") + [
+ Paragraph(f"<b>Mise à jour</b> : fermez votre DAW, puis lancez le nouvel installateur par-dessus l'ancien. <b>Version portable</b> : décompressez DynamicNotch-Portable-{VERSION}.zip et lancez DynamicNotch.exe. <b>Désinstallation</b> : Paramètres de Windows, Applications, DynamicNotch.", P)]
+t += [Paragraph("3. L'application, pas à pas", H1)] + picture("app.png", "L'application pendant la lecture d'un fichier", 13) + steps(
+ "<b>Ouvrir</b> : glissez un fichier dans la fenêtre ou cliquez sur Ouvrir. Formats : WAV, AIFF, FLAC, OGG, plus MP3 et WMA grâce à Windows. Mono ou stéréo.",
+ "<b>Lecture</b> : cliquez dans la forme d'onde pour vous déplacer.",
+ "<b>Régler</b> : les barres descendent quand une bande est réduite. Voir le chapitre 5.",
+ "<b>Écouter l'original</b> : compare avec le son de départ. Ce bouton n'a aucun effet sur l'export.",
+ "<b>Exporter</b> : choisissez 16, 24 ou 32 bits flottant, puis le nom du fichier. L'original n'est jamais modifié.") + picture("exp.png", "Le bilan affiché après un export", 12) + [
+ Paragraph("Si la crête dépasse 0 dBFS, le bilan vous prévient : baissez Output Gain et recommencez. Le bouton <b>Audio</b> sert à choisir la carte son.", P)]
+t += [Paragraph("4. Le plugin dans un DAW", H1)] + picture("plug.png", "Le plugin, avec les mêmes réglages que l'application", 14) + bullets(
+ "<b>FL Studio</b> : Options, Manage plugins, Find installed plugins. Cherchez DynamicNotch, puis ajoutez-le sur une piste du Mixer.",
+ "<b>REAPER</b> : bouton FX de la piste, Add, VST3, DynamicNotch. S'il manque : Preferences, VST, Re-scan.",
+ "<b>Cubase, Ableton Live</b> : relancez l'analyse des plugins si besoin, puis insérez-le comme un effet.") + [
+ Paragraph("Tous les réglages sont automatisables et enregistrés avec le projet. Le plugin n'ajoute aucune latence. Évitez d'en empiler plusieurs sur la même piste.", P)]
+t += [Paragraph("5. Les réglages", H1)] + table(["Réglage", "Défaut", "Effet"], [
+ ["Enable", "activé", "Active ou coupe le traitement."],
+ ["Mode", "10 bandes", "10 fréquences préréglées (3200 à 14600 Hz), ou Peigne complet entre Freq min et Freq max."],
+ ["Freq min, Freq max, Step", "3000, 15800, 200 Hz", "Étendue et espacement du peigne. Sans effet en mode 10 bandes."],
+ ["Q narrow", "200", "Finesse des filtres. Plus haut : plus étroit."],
+ ["Q wide", "2", "Largeur de la zone servant de référence."],
+ ["Threshold", "0 dB", "Dépassement nécessaire avant d'agir. Plus haut : plus sélectif."],
+ ["Envelope", "50 ms", "Lissage de la mesure. Plus long : plus stable, moins réactif."],
+ ["Max reduction", "3 dB", "Plafond de réduction par bande."],
+ ["Slope", "1", "Réduction appliquée pour chaque dB de dépassement."],
+ ["Output Gain", "0 dB", "Niveau de sortie."]], [4.2, 3.4, 9.4]) + [
+ Paragraph("Méthode conseillée", H2)] + steps(
+ "Partez des réglages par défaut et montez <b>Threshold à 3 dB</b>.",
+ "Montez Max reduction jusqu'à ce que le défaut disparaisse, puis redescendez un peu.",
+ "Si le défaut n'est pas sur les 10 bandes, passez en Peigne complet.",
+ "Comparez avec l'original à volume égal, au casque.") + [
+ Paragraph("Pourquoi 3 dB ? Sur un bruit rose avec trois sifflements ajoutés, nous avons mesuré la réduction moyenne :", P)] + table(
+ ["Threshold", "Sur les sifflements", "Ailleurs (à ne pas toucher)"], [
+ ["0 dB (défaut)", "-3,0 dB", "-1,1 à -1,4 dB"], ["3 dB", "-2,1 à -2,8 dB", "moins de 0,1 dB"], ["6 dB", "-0,2 à -0,5 dB", "0 dB"]], [5, 6, 6])
+t += [Paragraph("6. Raccourcis et fichiers", H1)] + table(["Touche", "Action"], [
+ ["Ctrl + O", "Ouvrir un fichier"], ["Espace", "Lecture ou pause"], ["O", "Écouter l'original ou le son traité"], ["Ctrl + E", "Exporter"]], [5, 12]) + [
+ Paragraph("Les exports vont dans le dossier que vous choisissez (le dernier utilisé est proposé). Les réglages de l'application sont gardés dans %APPDATA%\\DynamicNotch.", P)]
+t += [Paragraph("7. Questions fréquentes", H1)]
+for q, a in [("Je n'entends pas de différence.", "C'est normal si votre son n'a pas de pic aux fréquences surveillées. Regardez les barres : si elles ne bougent pas, il n'y a rien à corriger ou le peigne serait plus adapté."),
+ ("Le son devient terne ou creux.", "Montez Threshold ou baissez Max reduction. Une note utile qui tombe pile sur une bande est réduite elle aussi."),
+ ("Le plugin n'apparaît pas.", "Vérifiez que DynamicNotch.vst3 est dans C:\\Program Files\\Common Files\\VST3, puis relancez l'analyse des plugins. Il faut un DAW 64 bits."),
+ ("Aucun son dans l'application.", "Cliquez sur Audio et choisissez votre carte son. L'export marche même sans sortie audio."),
+ ("Le processeur monte en mode Peigne.", "Plus Step est petit, plus il y a de bandes. Le réglage 200 Hz (65 bandes) reste léger.")]:
+    t += [KeepTogether([Paragraph(q, H2), Paragraph(a, P)])]
+build(f"DynamicNotch_Tuto_v{VERSION}.pdf", "Tuto", "Mode d'emploi de l'application et du plugin VST3", t)
+
+# ----------------------------------------------------------- Améliorations
+groups = [
+ ("Fonctionnalités", [
+  ("Détection automatique des fréquences", "Analyser le fichier et proposer les bandes à traiter, au lieu d'une liste fixe. C'est le plus gros gain : les 10 bandes actuelles ne conviennent pas à tous les sons.", "Gros chantier", "Haute"),
+  ("Écoute du retiré (delta)", "Entendre seulement ce que le plugin enlève, pour régler sans se tromper.", "Facile", "Haute"),
+  ("Liaison stéréo", "Même réduction à gauche et à droite, pour garder une image stable.", "Facile", "Moyenne"),
+  ("Traitement par lot", "Déposer plusieurs fichiers et tout exporter d'un coup.", "Moyen", "Moyenne"),
+  ("Export FLAC et MP3", "FLAC est simple. MP3 demande un encodeur externe.", "Facile", "Basse")]),
+ ("Ergonomie", [
+  ("Presets", "Préréglages d'usine (doux, sélectif, peigne) et presets utilisateur.", "Moyen", "Haute"),
+  ("Spectre en temps réel", "Afficher le spectre avant et après derrière les barres.", "Moyen", "Haute"),
+  ("Annuler, rétablir, A/B", "Comparer deux réglages et revenir en arrière.", "Facile", "Moyenne"),
+  ("Lecture en boucle d'un passage", "Régler sur un extrait court.", "Moyen", "Moyenne"),
+  ("Interface en anglais", "Nécessaire pour un public international.", "Facile", "Moyenne")]),
+ ("Son et performances", [
+  ("Mode phase linéaire", "Supprimer le déphasage autour des bandes, au prix d'une latence.", "Gros chantier", "Moyenne"),
+  ("Calcul AVX2", "Réduire la charge en mode Peigne serré (jusqu'à 191 bandes).", "Moyen", "Basse"),
+  ("Pilotes ASIO dans l'application", "Moins de latence sur une interface audio. Peu utile pour de la simple lecture.", "Facile", "Basse")]),
+ ("Fiabilité et distribution", [
+  ("Signature de l'installateur", "Supprimer l'avertissement de Windows. Demande un certificat payant.", "Moyen", "Haute si vente"),
+  ("Tests dans de vrais DAW", "FL Studio, REAPER, Cubase, Ableton : enregistrement, automatisation, rendu.", "Facile", "Haute"),
+  ("Format CLAP", "Utile pour FL Studio, REAPER et Bitwig.", "Moyen", "Basse"),
+  ("Licence JUCE", "Obligatoire pour vendre en code fermé : la version actuelle est en AGPLv3, donc à code ouvert.", "Facile", "Haute si vente")])]
+a = [Paragraph("Où en est la version " + VERSION, H1),
+ Paragraph("Le traitement, le plugin, l'application et l'installateur sont complets. Le plugin passe pluginval au niveau 10, le plus strict. Pour rivaliser avec un produit comme soothe2 (oeksound), il manque surtout la détection automatique des résonances, le spectre et les presets.", P),
+ Paragraph("Limites actuelles", H1)] + bullets(
+ "Le traitement est soustractif : une note utile sur une bande est réduite comme un défaut.",
+ "Les fréquences surveillées sont fixes. Un défaut situé entre deux bandes n'est pas corrigé.",
+ "Avec Threshold à 0 dB (défaut du cahier des charges), un son sans défaut perd en moyenne 1 dB sur les bandes. 3 dB est plus sélectif.",
+ "Il reste toujours un résidu mesurable : l'outil atténue, il n'efface pas.",
+ "Non testé : lecture sur une vraie carte son et utilisation dans un vrai DAW.")
+n = 0; rows = []
+for g, items in groups:
+    a.append(Paragraph(g, H1))
+    for name, desc, diff, prio in items:
+        n += 1; rows.append([str(n), name, diff, prio])
+        a.append(KeepTogether([Paragraph(f"{n}. {name}", H2), Paragraph(f"{desc}<br/><font color='#5a6272'>Difficulté : {diff.lower()}. Priorité : {prio.lower()}.</font>", P)]))
+a += [Paragraph("Récapitulatif", H1)] + table(["N°", "Amélioration", "Difficulté", "Priorité"], rows, [1.2, 8.4, 3.7, 3.7])
+a += [Paragraph("Proposition pour la version 1.1", H1)] + bullets("Écoute du retiré (delta) et liaison stéréo.", "Presets d'usine et utilisateur.", "Spectre avant et après.", "Corrections issues de vos essais dans FL Studio.") + [
+ Paragraph("La détection automatique mérite sa propre version (2.0) : elle change le cœur du traitement.", P)]
+build(f"DynamicNotch_Ameliorations_v{VERSION}.pdf", "Améliorations", "Limites actuelles et pistes pour la suite", a)

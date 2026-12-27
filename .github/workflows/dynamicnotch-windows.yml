@@ -45,20 +45,21 @@ jobs:
       - name: Compilation (MSVC x64)
         shell: pwsh
         run: |
-          cmake -B build -A x64
+          # Dossier court : le nom du dépôt fait dépasser la limite de 260 caractères
+          cmake -B D:/dn -A x64
           if ($LASTEXITCODE) { exit 1 }
-          cmake --build build --config Release --parallel 4
+          cmake --build D:/dn --config Release --parallel 4
           if ($LASTEXITCODE) { exit 1 }
 
       - name: Tests DSP (MSVC)
-        run: ctest --test-dir build -C Release --output-on-failure -V
+        run: ctest --test-dir D:/dn -C Release --output-on-failure -V
 
       - name: Validation pluginval (niveau 10)
         shell: pwsh
         run: |
           Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          $vst = (Resolve-Path build/DynamicNotch_artefacts/Release/VST3/DynamicNotch.vst3).Path
+          $vst = (Resolve-Path D:/dn/DynamicNotch_artefacts/Release/VST3/DynamicNotch.vst3).Path
           $p = Start-Process pluginval/pluginval.exe -ArgumentList "--strictness-level","10","--timeout-ms","120000","--validate","`"$vst`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput pluginval.log
           Get-Content pluginval.log -Tail 15
           if ($p.ExitCode -ne 0) { Get-Content pluginval.log; throw "pluginval : echec ($($p.ExitCode))" }
@@ -68,8 +69,8 @@ jobs:
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           $root = (Resolve-Path .).Path
-          $exe = "$root\build\DynamicNotchApp_artefacts\Release\DynamicNotch.exe"
-          $vst = "$root\build\DynamicNotch_artefacts\Release\VST3\DynamicNotch.vst3"
+          $exe = "D:\dn\DynamicNotchApp_artefacts\Release\DynamicNotch.exe"
+          $vst = "D:\dn\DynamicNotch_artefacts\Release\VST3\DynamicNotch.vst3"
           New-Item -ItemType Directory -Force dist, portable/DynamicNotch | Out-Null
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
