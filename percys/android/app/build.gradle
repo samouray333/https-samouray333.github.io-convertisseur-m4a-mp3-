@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+def cle = new Properties(), fc = rootProject.file('keystore.properties')
+if (fc.exists()) fc.withInputStream { cle.load(it) }
+android {
+  namespace 'com.echomatras.percys'
+  compileSdk 35
+  defaultConfig { applicationId 'com.echomatras.percys'; minSdk 29; targetSdk 35; versionCode 1; versionName '1.0.0' }
+  signingConfigs { release { if (fc.exists()) { storeFile rootProject.file(cle.storeFile); storePassword cle.storePassword; keyAlias cle.keyAlias; keyPassword cle.keyPassword } } }
+  buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'; signingConfig signingConfigs.release } }
+  sourceSets.main.assets.srcDirs = [new File(rootDir, '../android-assets')]
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+// Les fichiers web sont copiés dans assets/www
+tasks.register('copierWww', Copy) { from new File(rootDir, '../www'); into new File(rootDir, '../android-assets/www') }
+preBuild.dependsOn 'copierWww'
+dependencies { implementation 'androidx.webkit:webkit:1.12.1'; implementation 'androidx.core:core:1.15.0' }

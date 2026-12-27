@@ -1,0 +1,32 @@
+{
+  "name": "percys",
+  "productName": "Percys",
+  "version": "1.0.0",
+  "description": "Studio et gestion de chaîne YouTube",
+  "author": "Echo Matras",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "electron/main.cjs",
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource/anton": "^6.0.0",
+    "@fontsource/bangers": "^6.0.0",
+    "@fontsource/luckiest-guy": "^6.0.0",
+    "@fontsource/montserrat": "^6.0.0",
+    "@huggingface/transformers": "^4.3.2",
+    "@mediabunny/aac-encoder": "^1.66.8",
+    "mediabunny": "^1.66.8"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/core.test.mjs test/google.test.mjs",
+    "build": "node tools/build.mjs",
+    "e2e": "node test/e2e.cjs"
+  }
+}

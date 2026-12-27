@@ -1,0 +1,2 @@
+<resources><color name="prune">#2A1238</color>
+<style name="Theme" parent="android:Theme.Material.NoActionBar"><item name="android:windowBackground">@drawable/demarrage</item><item name="android:statusBarColor">@color/prune</item><item name="android:navigationBarColor">@color/prune</item></style></resources>
