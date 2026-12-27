@@ -128,7 +128,7 @@ bool TimbrysProcessor::applyLearn (const float* x, int n, double sr)
     // Écart à une balance de voix mixée type, corrigé à moitié et borné
     auto fix = [&] (double a, double b, double goal, float lo, float hi) { return jlimit (lo, hi, (float) (0.5 * (goal - (band (psd, a, b) - ref)))); };
     setParam (P::in, jlimit (-18.0f, 24.0f, (float) (-20 - rmsDb))); const float gain = getParam (P::in);
-    setParam (P::eq_on, 1); setParam (P::hpf, jlimit (50.0f, 160.0f, lowF0 * 0.7f)); setParam (P::body_f, jlimit (100.0f, 350.0f, lowF0 * 1.3f));
+    setParam (P::bal, 0); setParam (P::lvl, 70); setParam (P::eq_on, 1); setParam (P::hpf, jlimit (50.0f, 160.0f, lowF0 * 0.7f)); setParam (P::body_f, jlimit (100.0f, 350.0f, lowF0 * 1.3f));
     setParam (P::body, fix (lowF0, lowF0 * 2.0, 9, -4, 4)); setParam (P::mud, fix (300, 600, 7, -5, 2)); setParam (P::pres, fix (2500, 5000, -10, -3, 5)); setParam (P::air, fix (9000, 15000, -20, -2, 6));
     setParam (P::dees_on, 1); setParam (P::dees, jlimit (10.0f, 65.0f, 40 + 2.5f * (sibTop + 8)));
     const float dyn = top - sorted[sorted.size() / 2]; setParam (P::comp_on, 1); setParam (P::comp, jlimit (35.0f, 68.0f, 42 + 2 * dyn));

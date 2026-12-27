@@ -30,6 +30,9 @@
  X(comp_on,   "Compresseur actif",     0, 1, 1, 0, "", 1) \
  X(comp,      "Compression",           0, 100, 0, 0, "%", 0) \
  X(comp_sty,  "Style compression",     0, 2, 0, 0, "", 2) \
+ X(lvl,       "Nivelage",              0, 100, 0, 0, "%", 0) \
+ X(bal,       "Équilibre",             0, 100, 0, 0, "%", 0) \
+ X(amb,       "Pièce",                 0, 100, 0, 0, "%", 0) \
  X(comp_mix,  "Compression mix",       0, 100, 100, 0, "%", 0) \
  X(col_on,    "Couleur active",        0, 1, 1, 0, "", 1) \
  X(drive,     "Chaleur",               0, 100, 0, 0, "%", 0) \

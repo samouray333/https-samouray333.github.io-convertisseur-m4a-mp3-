@@ -187,16 +187,17 @@ Main::Main (TimbrysProcessor& q) : p (q), tune ("Justesse", gold), eq ("Égalise
 
     eq.addAndMakeVisible (eqv); eqv.setBounds (12, 38, 536, 160);
     const char* eqt[] = { "Retire les grondements sous la voix.", "Épaisseur de la voix.", "Baisse pour enlever l'effet carton.", "Intelligibilité, fait passer la voix devant.", "Brillance tout en haut du spectre." }; const P::Id eqi[] = { P::hpf, P::body, P::mud, P::pres, P::air };
-    for (int i = 0; i < 5; ++i) knob (eq, eqi[i], nodeN[i], coral, 16 + i * 107, 204, 100, 92, eqt[i]);
+    for (int i = 0; i < 5; ++i) knob (eq, eqi[i], nodeN[i], coral, 104 + i * 89, 204, 86, 92, eqt[i]);
+    knob (eq, P::bal, "Équilibre", gold, 10, 204, 86, 92, "EQ automatique : écoute la voix et corrige en continu ce qui manque ou dépasse.");
 
     knob (comp, P::comp, "Quantité", coral, 10, 34, 132, 148, "Un seul bouton : seuil, taux et gain compensé suivent ensemble."); comp.addAndMakeVisible (cv); cv.setBounds (150, 38, 182, 144);
-    pick (comp, P::comp_sty, 20, 230, 112, "Lisse : transparent. Punch : garde les attaques. Agressif : voix collée devant."); knob (comp, P::comp_mix, "Mix", coral, 150, 194, 86, 100, "Mélange avec le son non compressé."); 
-    tog (comp, P::lim_on, "Limiteur", coral, 244, 230, 88, "Empêche la sortie de dépasser -0,3 dB.");
+    pick (comp, P::comp_sty, 20, 230, 112, "Lisse : transparent. Punch : garde les attaques. Agressif : voix collée devant."); knob (comp, P::comp_mix, "Mix", coral, 246, 194, 86, 100, "Mélange avec le son non compressé."); 
+    knob (comp, P::lvl, "Nivelage", gold, 150, 194, 86, 100, "Garde la voix au même volume, même si tu bouges ou si le micro est faible.");
 
     pow (clean, P::gate_on, sky, 32, 36, "Gate"); pow (clean, P::dees_on, sky, 116, 36, "Dé-esseur");
     knob (clean, P::gate_thr, "Gate", sky, 6, 62, 82, 112, "Coupe le bruit de fond entre les phrases."); knob (clean, P::dees, "Dé-esseur", sky, 90, 62, 82, 112, "Adoucit les S et les CH, quel que soit le volume.");
-    const P::Id ci[] = { P::drive, P::tone, P::chorus, P::dbl }; const char* cn[] = { "Chaleur", "Brillance", "Chorus", "Doubleur" }; const char* ct[] = { "Saturation façon lampe, suréchantillonnée 4 fois.", "Ajoute des harmoniques aiguës.", "Épaissit et ondule la voix.", "Deux voix désaccordées à gauche et à droite." };
-    for (int i = 0; i < 4; ++i) knob (colour, ci[i], cn[i], coral, 8 + i * 74, 50, 74, 114, ct[i]);
+    const P::Id ci[] = { P::drive, P::tone, P::chorus, P::dbl, P::amb }; const char* cn[] = { "Chaleur", "Brillance", "Chorus", "Doubleur", "Pièce" }; const char* ct[] = { "Saturation façon lampe, suréchantillonnée 4 fois.", "Ajoute des harmoniques aiguës.", "Épaissit et ondule la voix.", "Deux voix désaccordées à gauche et à droite.", "Petite pièce très courte : donne du corps sans noyer." };
+    for (int i = 0; i < 5; ++i) knob (colour, ci[i], cn[i], i == 4 ? mint : coral, 6 + i * 60, 50, 60, 102, ct[i]);
 
     knob (rev, P::rev, "Niveau", mint, 8, 42, 76, 122, "Quantité de reverb."); knob (rev, P::rev_dec, "Durée", mint, 84, 42, 76, 122, "Temps d'extinction."); knob (rev, P::rev_pre, "Pré-délai", mint, 160, 42, 76, 122, "Décolle la voix de la reverb.");
     pick (rev, P::rev_typ, 246, 10, 112, "Plaque : brillante. Chambre : courte. Hall : ample. Caverne : immense et sombre."); knob (rev, P::rev_wid, "Largeur", mint, 240, 50, 62, 100, "Ouverture stéréo."); knob (rev, P::rev_duck, "Esquive", mint, 302, 50, 62, 100, "La reverb s'efface quand tu chantes et revient entre les phrases.");
@@ -208,7 +209,7 @@ Main::Main (TimbrysProcessor& q) : p (q), tune ("Justesse", gold), eq ("Égalise
     for (int i = 0; i < 6; ++i) { const int x = 84 + i * 178; tog (fx, fo[i], fn[i], sky, x, 29, 96, ft[i]); auto& k = knob (fx, fi[i], "", sky, x + 98, -9, 72, 92, ft[i]); k.toBack(); }
 
     auto& ki = add<Knob> (*this, P::in, "", mint, "Niveau d'entrée."); ki.setBounds (70, 647, 60, 66); auto& ko = add<Knob> (*this, P::out, "", mint, "Niveau de sortie."); ko.setBounds (662, 647, 60, 66);
-    addAndMakeVisible (mi); addAndMakeVisible (mo); mi.setBounds (138, 672, 440, 26); mo.setBounds (730, 672, 436, 26);
+    addAndMakeVisible (mi); addAndMakeVisible (mo); mi.setBounds (138, 672, 440, 26); mo.setBounds (730, 672, 330, 26); add<Toggle> (*this, "lim_on", "Limiteur", coral, "Empêche la sortie de dépasser -1 dB.").setBounds (1072, 672, 80, 26);
 
     auto btn = [this] (TextButton& b, const char* t, int x, int w, const char* tip, std::function<void()> f) { b.setButtonText (U (t)); b.setTooltip (U (tip)); b.setBounds (x, 14, w, 32); b.onClick = std::move (f); addAndMakeVisible (b); };
     btn (autoB, "Réglage auto", 172, 150, "Lance la lecture, clique, laisse chanter 10 secondes : Timbrys règle gain, EQ, dé-esseur et compression.", [this] { if (p.learn == TimbrysProcessor::listening) p.cancelLearn(); else p.startLearn(); });

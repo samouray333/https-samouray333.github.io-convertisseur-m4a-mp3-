@@ -1,4 +1,4 @@
-# Timbrys 1.0 (Echo Matras)
+# Timbrys 1.1 (Echo Matras)
 
 Chaîne voix complète en un seul plugin : justesse, gate, EQ, dé-esseur, compression, couleur, reverb, delay et six effets.
 Formats : VST3 et application autonome (Windows, Mac), AU (Mac). Tout tourne en local, sans compte ni connexion.
@@ -6,6 +6,8 @@ Formats : VST3 et application autonome (Windows, Mac), AU (Mac). Tout tourne en 
 ## Installer
 - **Windows** : lance `Timbrys-Installeur-Windows.exe` (droits admin, le dossier VST3 commun l'exige), puis relance la recherche de plugins dans ton logiciel. L'installeur n'est pas signé : SmartScreen peut demander « Informations complémentaires » puis « Exécuter quand même ».
 - **Mac** : copie `Timbrys.vst3` dans `/Library/Audio/Plug-Ins/VST3` et `Timbrys.component` dans `/Library/Audio/Plug-Ins/Components`. Sans certificat Apple, macOS peut bloquer : `sudo xattr -dr com.apple.quarantine` sur chacun des deux.
+
+**Nouveau en 1.1** : Nivelage (volume de voix constant), Équilibre (EQ qui s’adapte à la voix), Pièce (reverb courte), compression plus dense, dé-esseur après la compression, limiteur à -1 dB. L’installeur 1.1 remplace la 1.0.
 
 Presets perso : `Documents/Echo Matras/Timbrys/Presets`.
 

@@ -183,11 +183,11 @@ struct Comp // deux étages : crête rapide puis nivellement lent
         if (std::abs (amount - amt) < 1.0e-5f && style == sty) return;
         amt = amount; sty = style;
         static const float A1[] = { 8, 12, 0.8f }, R1[] = { 120, 70, 50 }, Q1[] = { 2.5f, 4, 8 };
-        rat1 = 1 + (Q1[style] - 1) * std::min (1.0f, amount * 2); rat2 = 1 + 1.2f * std::min (1.0f, amount * 2);
-        thr1 = -8 - 22 * amount; thr2 = -14 - 22 * amount;
-        at1 = coef (A1[style], sr); rl1 = coef (R1[style], sr); at2 = coef (30, sr); rl2 = coef (400, sr);
-        const float a = curve (-14, thr2, rat2, 10);
-        makeup = 0.7f * (a + curve (-14 - a, thr1, rat1, 6));
+        rat1 = 1 + (Q1[style] - 1) * std::min (1.0f, amount * 2); rat2 = 1 + 2 * std::min (1.0f, amount * 2);
+        thr1 = -8 - 24 * amount; thr2 = -14 - 24 * amount;
+        at1 = coef (A1[style], sr); rl1 = coef (R1[style], sr); at2 = coef (30, sr); rl2 = coef (260, sr);
+        const float a = curve (-9, thr2, rat2, 10);
+        makeup = a + curve (-9 - a, thr1, rat1, 6) + 3 * std::min (1.0f, amount * 2);
     }
     float gain (float l, float r) // renvoie le gain linéaire
     {
@@ -210,7 +210,7 @@ struct DeEss
         const float ph = std::max (std::abs (hl), std::abs (hr)), pf = std::max (std::abs (l), std::abs (r));
         eh += (ph - eh) * (ph > eh ? at : rl); ef += (pf - ef) * (pf > ef ? at : rl);
         float red = 0;
-        if (eh > 0.0005f) red = clamp ((g2db (eh / (ef + 1.0e-6f)) - (-2 - 16 * amt)) * 0.9f, 0, 16 * amt);
+        if (eh > 0.0005f) red = clamp ((g2db (eh / (ef + 1.0e-6f)) - (-3 - 18 * amt)) * 1.0f, 0, 6 + 14 * amt);
         g += (red - g) * (red > g ? at : rl);
         const float k = db2g (-g) - 1; l += hl * k; r += hr * k;
     }
@@ -228,6 +228,48 @@ struct Gate
         if (env > t) hold = (int) (sr * 0.12f); else if (hold > 0 && env < t * 0.6f) --hold;
         const float want = hold > 0 ? 1.0f : 0.02f; g += (want - g) * (want > g ? op : cl); return g;
     }
+};
+
+// Suiveur de voix : mémorise le niveau des passages chantés et ignore les silences
+struct VoiceGate
+{
+    float fast = 0, top = -90, c = 0, sr = 48000; Svf hp;
+    void prepare (float s) { sr = s; c = coef (25, s); hp.set (Svf::hp, 120, 0.707f, 0, s); hp.reset(); fast = 0; top = -90; }
+    void push (float m) { const float x = hp.run (m, 0); fast += (x * x - fast) * c; }
+    float db() const { return 10 * std::log10 (fast + 1.0e-12f); }
+    bool active (int n) { const float l = db(); top = l > top ? top + (l - top) * 0.2f : top - 1.5f * (float) n / sr; return l > -62 && l > top - 18; }
+};
+
+struct Leveler // ramène la voix vers -20 dB RMS, gelé pendant les silences
+{
+    float g = 0, avg = -20, heard = 0;
+    void reset() { g = 0; avg = -20; heard = 0; }
+    void step (float lv, bool on, float sec)
+    {
+        if (! on) return;
+        heard += sec; const float tau = clamp (heard, 0.03f, 0.9f); avg += (lv - avg) * (1 - std::exp (-sec / tau));
+        const float want = clamp (-20 - avg, -18, 24); g += (want - g) * (1 - std::exp (-sec / (want < g ? 0.06f : clamp (heard * 0.5f, 0.02f, 0.25f))));
+    }
+};
+
+struct Balance // compare en continu la voix à une balance de voix mixée et corrige l'écart
+{
+    static constexpr int n = 5; Svf band[n + 1], eq[n]; float e[n + 1] {}, avg[n] {}, g[n] {}, heard = 0, c = 0, sr = 48000;
+    void prepare (float s)
+    {
+        static const float f[] = { 180, 380, 3000, 6000, 11000, 1000 }, q[] = { 1.2f, 1.2f, 1.0f, 1.2f, 1.2f, 0.8f };
+        sr = s; c = coef (25, s); heard = 0; for (int i = 0; i <= n; ++i) { band[i].set (Svf::bp, f[i], q[i], 0, s); band[i].reset(); e[i] = 0; } for (int i = 0; i < n; ++i) { eq[i].reset(); avg[i] = target (i); g[i] = 0; }
+    }
+    static float target (int i) { static const float t[] = { 3.5f, 2.0f, -3.0f, -8.5f, -7.5f }; return t[i]; }
+    void push (float m) { for (int i = 0; i <= n; ++i) { const float x = band[i].run (m, 0); e[i] += (x * x - e[i]) * c; } }
+    void step (bool on, float sec, float amt)
+    {
+        static const float up[] = { 5, 2, 7, 8, 11 }, dn[] = { -6, -7, -6, -7, -7 }, f[] = { 170, 400, 2900, 5600, 9500 };
+        if (on) { heard += sec; const float k = 1 - std::exp (-sec / clamp (heard, 0.1f, 4.0f)); const float r = 10 * std::log10 (e[n] + 1.0e-10f); for (int i = 0; i < n; ++i) avg[i] += (clamp (10 * std::log10 (e[i] + 1.0e-10f) - r, -45, 25) - avg[i]) * k; }
+        const float s = 1 - std::exp (-sec / 0.25f);
+        for (int i = 0; i < n; ++i) { g[i] += (amt * clamp (target (i) - avg[i], dn[i], up[i]) - g[i]) * s; eq[i].set (i == n - 1 ? Svf::highShelf : Svf::bell, f[i], i == n - 1 ? 0.6f : 0.75f, g[i], sr); }
+    }
+    float run (float x, int ch) { for (auto& q : eq) x = q.run (x, ch); return x; }
 };
 
 struct Lfo { float ph = 0; float step (float hz, float sr) { ph += hz / sr; if (ph >= 1) ph -= 1; return std::sin (2 * pi * ph); } };
@@ -319,7 +361,8 @@ struct Limiter // crête garantie : minimum glissant puis moyenne sur la même f
     int latency() const { return n - 1; }
     void run (float& l, float& r, bool on)
     {
-        constexpr float ceil = 0.966f; const int cap = (int) mv.size();
+        constexpr float ceil = 0.891f; // -1 dB : marge pour l'encodage MP3 et le streaming
+        const int cap = (int) mv.size();
         d[0].push (l); d[1].push (r);
         const float p = std::max (std::abs (l), std::abs (r)), g = on && p > ceil ? ceil / p : 1.0f;
         while (head != tail) { const int last = (tail + cap - 1) % cap; if (mv[(size_t) last] >= g) tail = last; else break; }
@@ -337,15 +380,15 @@ struct Limiter // crête garantie : minimum glissant puis moyenne sur la même f
 struct Engine
 {
     float sr = 48000; P::Values cur = P::defaults(); std::atomic<float> meterIn { 0 }, meterOut { 0 }, meterGr { 0 }, meterEss { 0 };
-    Tuner tuner; Gate gate; Svf hpf, body, mud, pres, air; DeEss dees; Comp comp; Doubler dbl; Reverb rev; Delay dly; Limiter lim;
+    Tuner tuner; Gate gate; Svf hpf, body, mud, pres, air; DeEss dees; Comp comp; Doubler dbl; VoiceGate vg; Leveler lev; Balance bal; Reverb rev, amb; Delay dly; Limiter lim;
     Ring cho[2], flg[2], lofR[2], dry[2]; Lfo choL, flgL, panL, lofL; float flgFb[2] {}, hold[2] {}, holdPh = 0; Svf fxF, ph1, ph2, toneHp, tiltLp;
-    std::unique_ptr<juce::dsp::Oversampling<float>> os; int osLat = 0; float duck = 0, dA = 0, dR = 0, byp = 0, tuneMix = 0; bool first = true;
+    std::unique_ptr<juce::dsp::Oversampling<float>> os; int osLat = 0; float duck = 0, dA = 0, dR = 0, byp = 0, lvG = 1; bool first = true;
 
     void prepare (double s, int)
     {
         sr = (float) s; os = std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
         os->initProcessing (32); osLat = juce::roundToInt (os->getLatencyInSamples());
-        tuner.prepare (sr); gate.prepare (sr); dees.prepare (sr); comp.prepare (sr); dbl.prepare (sr); rev.prepare (sr); dly.prepare (sr); lim.prepare (sr);
+        tuner.prepare (sr); gate.prepare (sr); dees.prepare (sr); comp.prepare (sr); dbl.prepare (sr); rev.prepare (sr); amb.prepare (sr); amb.setType (1); amb.setDecay (0.35f); vg.prepare (sr); lev.reset(); bal.prepare (sr); dly.prepare (sr); lim.prepare (sr);
         for (int c = 0; c < 2; ++c) { cho[c].prepare ((int) (sr * 0.05f)); flg[c].prepare ((int) (sr * 0.02f)); lofR[c].prepare ((int) (sr * 0.03f)); dry[c].prepare ((int) (sr * 0.1f)); flgFb[c] = hold[c] = 0; }
         for (auto* f : { &hpf, &body, &mud, &pres, &air, &fxF, &ph1, &ph2, &toneHp, &tiltLp }) f->reset();
         toneHp.set (Svf::hp, 3200, 0.707f, 0, sr * 4); dA = coef (8, sr); dR = coef (280, sr); duck = 0; first = true;
@@ -376,6 +419,8 @@ struct Engine
         comp.setup (cAmt, (int) t[P::comp_sty]);
         const int key = (int) t[P::tune_key], scl = (int) t[P::tune_scl]; const bool tuneLat = t[P::tune_on] > 0.5f;
 
+        const float lvA = v (P::lvl) * 0.01f, blA = v (P::bal) * 0.01f * eqOn; const bool act = vg.active (n); const float sec = (float) n / sr;
+        lev.step (vg.db(), act, sec); bal.step (act, sec, blA); const float lvG0 = lvG, lvG1 = db2g (lev.g * lvA); lvG = lvG1;
         const int dl = latency (tuneLat);
         for (int i = 0; i < n; ++i)
         {
@@ -383,12 +428,12 @@ struct Engine
             float l = L[i] * gi, r = R[i] * gi; pkI = std::max (pkI, std::max (std::abs (l), std::abs (r)));
             if (tn > 0.0f) { float a = l, b = r; tuner.process (a, b, v (P::tune_amt) * 0.01f, v (P::tune_spd), key, scl); l += tn * (a - l); r += tn * (b - r); }
             if (gateOn > 0) { const float g = 1 + gateOn * (gate.run (l, r, v (P::gate_thr)) - 1); l *= g; r *= g; }
+            { const float m = 0.5f * (l + r); vg.push (m); bal.push (m); const float g = lvG0 + (lvG1 - lvG0) * (float) (i + 1) / (float) n; l = bal.run (l * g, 0); r = bal.run (r * g, 1); }
             l = air.run (pres.run (mud.run (body.run (hpf.run (l, 0), 0), 0), 0), 0); r = air.run (pres.run (mud.run (body.run (hpf.run (r, 1), 1), 1), 1), 1);
-            if (dAmt > 0) dees.process (l, r, dAmt);
             if (cAmt > 0) { const float g = 1 + cMix * (comp.gain (l, r) - 1); l *= g; r *= g; }
             L[i] = l; R[i] = r;
         }
-        mGr = cAmt > 0 ? comp.gr : 0; mEs = dAmt > 0 ? dees.g : 0;
+        mGr = cAmt > 0 ? comp.gr : 0;
 
         // Saturation, brillance et distorsion en suréchantillonnage x4 (dry et wet restent en phase)
         {
@@ -412,6 +457,9 @@ struct Engine
             }
             os->processSamplesDown (bl);
         }
+        // Dé-esseur après la compression et la brillance, sinon elles remontent les sifflantes
+        if (dAmt > 0) for (int i = 0; i < n; ++i) dees.process (L[i], R[i], dAmt);
+        mEs = dAmt > 0 ? dees.g : 0;
 
         const float flOn = v (P::flt_on), fl = v (P::flt), pn = pc (P::pan, P::pan_on), ph = pc (P::phn, P::phn_on), fg = pc (P::flg, P::flg_on), lf = pc (P::lof, P::lof_on);
         const float ch = pc (P::chorus, P::col_on), db = pc (P::dbl, P::col_on);
@@ -421,7 +469,7 @@ struct Engine
         const float rv = pc (P::rev, P::rev_on), dv = pc (P::dly, P::dly_on); rev.pending = (int) t[P::rev_typ]; rev.setDecay (v (P::rev_dec));
         const float ms = t[P::dly_sync] > 0.5f ? 1000 * P::divBeats[(int) t[P::dly_div]] / beat : v (P::dly_ms);
         const float wid = v (P::rev_wid) * 0.01f, go = db2g (v (P::out)), rd = v (P::rev_duck) * 0.01f, dd = v (P::dly_duck) * 0.01f; const bool lon = t[P::lim_on] > 0.5f;
-        const float wet = dv * dv * 1.1f, wrv = rv * rv * 1.3f;
+        const float am = v (P::amb) * 0.01f; const float wet = dv * dv * 1.1f, wrv = rv * rv * 1.3f;
 
         for (int i = 0; i < n; ++i)
         {
@@ -447,12 +495,13 @@ struct Engine
             if (db > 0) { float a, b; dbl.run (0.5f * (x[0] + x[1]), a, b); x[0] += 0.75f * db * a; x[1] += 0.75f * db * b; }
             if (pn > 0) { const float a = panL.step (beat * 0.5f, sr) * pn, q = (a + 1) * pi * 0.25f; x[0] *= std::cos (q) * 1.41421f; x[1] *= std::sin (q) * 1.41421f; }
 
-            const float lev = std::min (1.0f, std::max (std::abs (x[0]), std::abs (x[1])) * 6); duck += (lev - duck) * (lev > duck ? dA : dR);
+            const float loud = std::min (1.0f, std::max (std::abs (x[0]), std::abs (x[1])) * 6); duck += (loud - duck) * (loud > duck ? dA : dR);
             float a = 0, b = 0, dl0 = 0, dr0 = 0;
             dly.run (x[0] * std::min (1.0f, dv * 20), x[1] * std::min (1.0f, dv * 20), ms, v (P::dly_fb) * 0.01f, v (P::dly_pp), v (P::dly_lofi), dl0, dr0);
             const float kd = wet * (1 - 0.9f * dd * duck); dl0 *= kd; dr0 *= kd;
             rev.run ((x[0] + 0.35f * dl0) * std::min (1.0f, rv * 20), (x[1] + 0.35f * dr0) * std::min (1.0f, rv * 20), v (P::rev_pre), a, b);
             const float m = 0.5f * (a + b), sd = 0.5f * (a - b) * wid, kr = wrv * (1 - 0.85f * rd * duck);
+            if (am > 0) { float p, q; amb.run (x[0], x[1], 4, p, q); dl0 += am * am * 1.5f * p; dr0 += am * am * 1.5f * q; }
             float l = (x[0] + dl0 + (m + sd) * kr) * go, r = (x[1] + dr0 + (m - sd) * kr) * go;
             lim.run (l, r, lon);
             if (byp > 0) { l += byp * (dry[0].at (dl + n - 1 - i) - l); r += byp * (dry[1].at (dl + n - 1 - i) - r); }

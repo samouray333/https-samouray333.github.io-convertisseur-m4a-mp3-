@@ -18,11 +18,11 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "French"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "Timbrys"
 VIAddVersionKey "CompanyName" "Echo Matras"
 VIAddVersionKey "FileDescription" "Installeur Timbrys"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "1.1.0"
 VIAddVersionKey "LegalCopyright" "Echo Matras"
 Function .onInit
   SetRegView 64
@@ -46,7 +46,7 @@ Section -fin
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Desinstaller.exe"
   WriteRegStr HKLM "${UN}" "DisplayName" "Timbrys"
-  WriteRegStr HKLM "${UN}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKLM "${UN}" "DisplayVersion" "1.1.0"
   WriteRegStr HKLM "${UN}" "Publisher" "Echo Matras"
   WriteRegStr HKLM "${UN}" "UninstallString" '"$INSTDIR\Desinstaller.exe"'
 SectionEnd
