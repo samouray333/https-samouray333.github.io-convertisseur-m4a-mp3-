@@ -11,7 +11,7 @@ RequestExecutionLevel admin          ; le dossier VST3 commun l'exige
 SetCompressor /SOLID lzma
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\DynamicNotch"
 
-!define MUI_ICON "${NSISDIR}/Contrib/Graphics/Icons/modern-install.ico"
+!define MUI_ICON "${NSISDIR}\Contrib\Graphics\Icons\modern-install.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DynamicNotch.exe"
 !insertmacro MUI_PAGE_COMPONENTS
@@ -46,7 +46,7 @@ Section "Application DynamicNotch" SecApp
   SectionIn RO
   SetOutPath "$INSTDIR"
   File "/oname=DynamicNotch.exe" "${APP_EXE}"
-  File "/oname=LICENCES.txt" "../LICENCES.txt"
+  File "/oname=LICENCES.txt" "..\LICENCES.txt"
   WriteUninstaller "$INSTDIR\Desinstaller.exe"
   CreateShortcut "$SMPROGRAMS\DynamicNotch.lnk" "$INSTDIR\DynamicNotch.exe"
   WriteRegStr HKLM "${UNINST}" "DisplayName" "DynamicNotch"
@@ -62,7 +62,7 @@ SectionEnd
 
 Section "Plugin VST3" SecVst
   SetOutPath "$COMMONFILES64\VST3\DynamicNotch.vst3"
-  File /r "${VST3_DIR}/*.*"
+  File /r "${VST3_DIR}\*.*"
 SectionEnd
 
 Section "Raccourci sur le bureau" SecDesk
