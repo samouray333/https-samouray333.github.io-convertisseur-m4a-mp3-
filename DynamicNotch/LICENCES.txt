@@ -1,0 +1,9 @@
+DynamicNotch utilise le framework JUCE 8 (https://juce.com), distribué sous double licence :
+AGPLv3 (https://www.gnu.org/licenses/agpl-3.0.html) ou licence commerciale JUCE.
+
+Cette version est distribuée selon les termes de l'AGPLv3. Le code source complet est
+fourni avec chaque version (DynamicNotch-Source-x.y.z.zip) et dans le dépôt GitHub du projet.
+
+Composants inclus dans JUCE : SDK VST3 (Steinberg, MIT), FLAC et Ogg Vorbis (Xiph.Org, BSD),
+HarfBuzz (Old MIT), SheenBidi (Apache 2.0), zlib et pnglib (zlib), jpeglib (Independent JPEG Group).
+VST est une marque de Steinberg Media Technologies GmbH.

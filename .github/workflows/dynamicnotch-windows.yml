@@ -1,0 +1,132 @@
+name: DynamicNotch - build Windows
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "DynamicNotch/**"
+      - ".github/workflows/dynamicnotch-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dynamicnotch-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: DynamicNotch
+
+jobs:
+  tests:
+    name: Tests DSP (ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g++ -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover tests/CoreTests.cpp Source/DynamicNotchCore.cpp -o /tmp/coretests
+          /tmp/coretests
+
+  windows:
+    name: VST3 + application Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path CMakeLists.txt -Pattern 'project\(DynamicNotch VERSION ([\d.]+)').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Compilation (MSVC x64)
+        shell: pwsh
+        run: |
+          cmake -B build -A x64
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build --config Release --parallel 4
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Tests DSP (MSVC)
+        run: ctest --test-dir build -C Release --output-on-failure -V
+
+      - name: Validation pluginval (niveau 10)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $vst = (Resolve-Path build/DynamicNotch_artefacts/Release/VST3/DynamicNotch.vst3).Path
+          $p = Start-Process pluginval/pluginval.exe -ArgumentList "--strictness-level","10","--timeout-ms","120000","--validate","`"$vst`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput pluginval.log
+          Get-Content pluginval.log -Tail 15
+          if ($p.ExitCode -ne 0) { Get-Content pluginval.log; throw "pluginval : echec ($($p.ExitCode))" }
+
+      - name: Installateur, portable, source
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $root = (Resolve-Path .).Path
+          $exe = "$root\build\DynamicNotchApp_artefacts\Release\DynamicNotch.exe"
+          $vst = "$root\build\DynamicNotch_artefacts\Release\VST3\DynamicNotch.vst3"
+          New-Item -ItemType Directory -Force dist, portable/DynamicNotch | Out-Null
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress }
+          & $nsis /V2 "/DAPP_VERSION=$v" "/DAPP_EXE=$exe" "/DVST3_DIR=$vst" "/DOUT=$root\dist\DynamicNotch-Setup-$v.exe" installer\DynamicNotch.nsi
+          if ($LASTEXITCODE) { throw "makensis a echoue" }
+          Copy-Item $exe, LICENCES.txt portable/DynamicNotch
+          Copy-Item $vst portable/DynamicNotch -Recurse
+          Compress-Archive portable/DynamicNotch "dist/DynamicNotch-Portable-$v.zip"
+          git archive --format=zip --prefix=DynamicNotch/ -o "dist/DynamicNotch-Source-$v.zip" HEAD:DynamicNotch
+          Copy-Item docs/*.pdf dist -ErrorAction SilentlyContinue
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Test reel (installation, traitement, capture, desinstallation)
+        shell: pwsh
+        run: |
+          function Run($file, $arguments) { (Start-Process $file -ArgumentList $arguments -Wait -PassThru).ExitCode }
+          $setup = (Get-ChildItem dist/DynamicNotch-Setup-*.exe).FullName
+          if (Run $setup "/S") { throw "installation en echec" }
+          $app = "$env:ProgramFiles\DynamicNotch\DynamicNotch.exe"
+          $vst = "$env:CommonProgramFiles\VST3\DynamicNotch.vst3"
+          if (-not (Test-Path $app) -or -not (Get-ChildItem $vst -Recurse -Filter *.vst3 -File)) { throw "fichiers manquants" }
+
+          python tests/check_render.py make "$PWD\essai.wav"
+          foreach ($bits in 16, 24, 32) {
+            if (Run $app "--render `"$PWD\essai.wav`" `"$PWD\sortie $bits.wav`" --bits $bits --max 6 --log `"$PWD\log.txt`"") { Get-Content log.txt; throw "traitement en echec" }
+          }
+          Get-Content log.txt
+          python tests/check_render.py check "$PWD\essai.wav" "$PWD\sortie 16.wav"
+          if ($LASTEXITCODE) { throw "resultat audio incorrect" }
+          if (Run $app "--screenshot `"$PWD\dist\capture.png`" `"$PWD\essai.wav`"") { throw "interface en echec" }
+
+          if (Run "$env:ProgramFiles\DynamicNotch\Desinstaller.exe" "/S _?=$env:ProgramFiles\DynamicNotch") { throw "desinstallation en echec" }
+          if ((Test-Path $app) -or (Test-Path $vst)) { throw "desinstallation incomplete" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DynamicNotch-${{ steps.ver.outputs.version }}
+          path: DynamicNotch/dist
+          if-no-files-found: error
+
+      - name: Publication ("[release]" dans le message du commit)
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dynamicnotch-v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          name: DynamicNotch ${{ steps.ver.outputs.version }}
+          files: |
+            DynamicNotch/dist/*.exe
+            DynamicNotch/dist/*.zip
+            DynamicNotch/dist/*.pdf
+          body: |
+            **DynamicNotch ${{ steps.ver.outputs.version }}** : plugin VST3 et application Windows (64 bits) qui atténuent les pics spectraux étroits.
+
+            - **Installateur** : `DynamicNotch-Setup-${{ steps.ver.outputs.version }}.exe` (application + VST3).
+            - **Portable** : `DynamicNotch-Portable-${{ steps.ver.outputs.version }}.zip`.
+            - L'application n'est pas signée : si Windows affiche un avertissement, « Informations complémentaires » puis « Exécuter quand même ».
+
+            Licence AGPLv3 (framework JUCE), code source joint.

@@ -1,0 +1,147 @@
+// Tests du cœur DSP, sans JUCE. Code de sortie 0 = tout est bon.
+#include "../Source/DynamicNotchCore.h"
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <random>
+#include <string>
+#include <vector>
+
+using Core = DynamicNotchCore;
+using Buf = std::vector<float>;
+static int failures = 0;
+
+static void check (bool ok, const std::string& what)
+{
+    std::printf ("[%s] %s\n", ok ? "OK" : "ECHEC", what.c_str());
+    if (! ok) ++failures;
+}
+static std::string num (double v) { char b[40]; std::snprintf (b, sizeof b, "%.3f", v); return b; }
+
+static Buf sine (double f, double sr, int n, double a = 0.25)
+{
+    Buf b ((size_t) n);
+    for (int i = 0; i < n; ++i) b[(size_t) i] = (float) (a * std::sin (2.0 * 3.14159265358979 * f * i / sr));
+    return b;
+}
+static Buf noise (int n, unsigned seed = 1, double a = 0.1)
+{
+    std::mt19937 r (seed); std::normal_distribution<double> d (0, a);
+    Buf b ((size_t) n); for (auto& v : b) v = (float) d (r); return b;
+}
+static Buf run (const Core::Params& p, const Buf& in, double sr, int block = 512)
+{
+    static Core c;
+    c.setParams (p); c.prepare (sr, block, 1);
+    Buf out (in.size());
+    for (size_t pos = 0; pos < in.size(); pos += (size_t) block)
+    {
+        const int n = (int) std::min ((size_t) block, in.size() - pos);
+        const float* i[] = { in.data() + pos }; float* o[] = { out.data() + pos };
+        c.process (i, o, n);
+    }
+    return out;
+}
+// Niveau de f (dB) sur la seconde moitié du signal, par corrélation.
+static double level (const Buf& b, double f, double sr)
+{
+    double re = 0, im = 0; const size_t h = b.size() / 2;
+    for (size_t i = h; i < b.size(); ++i)
+    { const double w = 2.0 * 3.14159265358979 * f * (double) i / sr; re += b[i] * std::cos (w); im += b[i] * std::sin (w); }
+    return 20.0 * std::log10 (2.0 * std::sqrt (re * re + im * im) / (double) h + 1e-12);
+}
+static double rmsDb (const Buf& b)
+{
+    double e = 0; const size_t h = b.size() / 2;
+    for (size_t i = h; i < b.size(); ++i) e += (double) b[i] * b[i];
+    return 10.0 * std::log10 (e / (double) h + 1e-18);
+}
+
+int main()
+{
+    for (double sr : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+    {
+        Core::Params p; p.maxReductionDb = 6;
+        const auto in = sine (9600, sr, (int) sr);
+        const double d = level (run (p, in, sr), 9600, sr) - level (in, 9600, sr);
+        check (std::abs (d + 6.0) < 0.1, "sinus sur une bande, " + num (sr) + " Hz : " + num (d) + " dB (attendu -6)");
+    }
+    {
+        const auto in = sine (5500, 48000, 48000);
+        const double d = level (run ({}, in, 48000), 5500, 48000) - level (in, 5500, 48000);
+        check (std::abs (d) < 0.05, "sinus entre deux bandes (5500 Hz) : " + num (d) + " dB");
+    }
+    {
+        Core c; Core::Params p; p.mode = 1; c.setParams (p); c.prepare (48000, 512, 2);
+        check (c.getNumBands() == 65 && c.getBandFrequency (64) == 15800.0f, "peigne par defaut : 65 bandes, jusqu'a 15800 Hz");
+        p.fmin = 1000; p.fmax = 20000; p.step = 100; c.setParams (p);
+        check (c.getNumBands() == 191, "peigne maximal : " + std::to_string (c.getNumBands()) + " bandes");
+        c.prepare (22050, 512, 2);
+        check (c.getBandFrequency (c.getNumBands() - 1) < 11025, "aucune bande au-dela de Nyquist a 22,05 kHz");
+    }
+    {
+        // Bandes très serrées : le plafond doit tenir au centre d'une bande.
+        Core::Params p; p.mode = 1; p.step = 100; p.fmax = 20000; p.qNarrow = 50; p.maxReductionDb = 12; p.thresholdDb = -20;
+        const auto in = sine (15800, 48000, 48000);
+        const double d = level (run (p, in, 48000), 15800, 48000) - level (in, 15800, 48000);
+        check (d > -12.5 && d < -10, "bandes chevauchantes, plafond 12 dB : " + num (d) + " dB");
+    }
+    {
+        const auto in = noise (480000);
+        const double d = rmsDb (run ({}, in, 48000)) - rmsDb (in);
+        check (std::abs (d) < 0.1, "bruit blanc, reglages par defaut : niveau global " + num (d) + " dB");
+    }
+    {
+        Core::Params p; p.enabled = false; p.outputGainDb = -6;
+        const auto in = noise (20000);
+        check (run (p, in, 48000) == in, "desactive : copie bit a bit");
+        p.enabled = true; p.outputGainDb = 0; p.maxReductionDb = 0;
+        check (run (p, in, 48000) == in, "reduction max 0 dB : copie bit a bit");
+    }
+    {
+        Core::Params p; p.mode = 1;
+        const auto in = noise (30000);
+        check (run (p, in, 48000, 1) == run (p, in, 48000, 512) && run (p, in, 48000, 333) == run (p, in, 48000, 4096),
+               "resultat identique quelle que soit la taille de bloc");
+    }
+    {
+        Core c; c.prepare (48000, 512, 1); Core::Params p;
+        const auto in = sine (200, 48000, 48000, 0.5); Buf out (in.size()); double worst = 0;
+        for (size_t pos = 0, k = 0; pos + 480 <= in.size(); pos += 480, ++k)
+        {
+            p.enabled = (k / 5) % 2 == 0; c.setParams (p);
+            const float* i[] = { &in[pos] }; float* o[] = { &out[pos] }; c.process (i, o, 480);
+        }
+        for (size_t i = 1; i < out.size(); ++i) worst = std::max (worst, (double) std::abs (out[i] - out[i - 1]));
+        check (worst < 0.0145, "bypass repete sans clic, saut max " + num (worst));
+    }
+    {
+        // Automation folle de tous les paramètres + entrées pathologiques.
+        std::mt19937 r (7); std::uniform_real_distribution<float> u (0, 1);
+        Core c; c.prepare (44100, 64, 2); bool ok = true; float peak = 0;
+        auto l = noise (64 * 6000, 3), rr = noise (64 * 6000, 4);
+        l[70000] = std::numeric_limits<float>::quiet_NaN(); rr[90000] = std::numeric_limits<float>::infinity();
+        for (int b = 0; b < 6000; ++b)
+        {
+            Core::Params p; p.enabled = u (r) > 0.1f; p.mode = u (r) > 0.5f; p.fmin = 1000 + 4000 * u (r); p.fmax = 8000 + 12000 * u (r);
+            p.step = 100 + 300 * u (r); p.qNarrow = 50 + 350 * u (r); p.qWide = 1 + 9 * u (r); p.thresholdDb = -20 + 40 * u (r);
+            p.maxReductionDb = 12 * u (r); p.slope = 0.1f + 2.9f * u (r); p.envelopeMs = 5 + 495 * u (r); p.outputGainDb = 0;
+            c.setParams (p); float* io[] = { &l[(size_t) b * 64], &rr[(size_t) b * 64] }; c.process (io, io, 64);
+        }
+        for (auto* v : { &l, &rr }) for (size_t i = 100000; i < v->size(); ++i) { ok = ok && std::isfinite ((*v)[i]); peak = std::max (peak, std::abs ((*v)[i])); }
+        check (ok && peak < 1.5f, "automation aleatoire + NaN/Inf en entree : sortie finie, crete " + num (peak));
+    }
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        Core c; Core::Params p; p.mode = mode > 0; if (mode == 2) { p.fmin = 1000; p.fmax = 20000; p.step = 100; }
+        c.setParams (p); c.prepare (48000, 128, 2);
+        auto l = noise (480000), r = noise (480000, 2);
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int pos = 0; pos + 128 <= 480000; pos += 128) { float* io[] = { &l[(size_t) pos], &r[(size_t) pos] }; c.process (io, io, 128); }
+        const double pc = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() * 10.0;
+        std::printf ("[INFO] CPU stereo 48 kHz, %d bandes : %.2f %% d'un coeur\n", c.getNumBands(), pc);
+    }
+    std::printf ("%s\n", failures ? "DES TESTS ONT ECHOUE" : "Tous les tests sont passes");
+    return failures;
+}
