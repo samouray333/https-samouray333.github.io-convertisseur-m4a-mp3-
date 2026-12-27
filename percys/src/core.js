@@ -275,7 +275,7 @@ export const versCsv = (videos) => {
 // Rétention x script : à quelle phrase les gens partent (temps estimés d'après la longueur des phrases)
 export function chutes(script, courbe, duree) {
   const ph = (script || '').split(/\n+|(?<=[.!?…])\s+/).map((x) => x.replace(/^\[[^\]]*\]\s*/, '').trim()).filter((x) => x && !/:$/.test(x));
-  if (!ph.length || courbe.length < 5) return [];
+  if (ph.length < 3 || courbe.length < 5) return [];
   const y = (x) => { const c = courbe.find((p) => p.x >= x) || courbe[courbe.length - 1]; return c.y; };
   const total = nbMots(ph.join(' ')); let n = 0;
   const l = ph.map((t) => { const a = n / total; n += nbMots(t); const b = n / total; return { t, a: a * duree, b: b * duree, perte: Math.max(0, y(a) - y(b)) * 100, vitesse: Math.max(0, y(a) - y(b)) / Math.max(b - a, 0.02) }; });

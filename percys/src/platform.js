@@ -46,6 +46,7 @@ export async function copier(t) {
   await navigator.clipboard.writeText(t);
 }
 export const occupe = (oui) => { A?.occupe(oui); E?.occupe(oui); };
+export const ecran = (oui) => { A?.ecran(oui); E?.ecran(oui); }; // prompteur : l'écran reste allumé
 export const rappels = (l) => { const j = JSON.stringify(l); A?.rappels(j); E?.rappels(j); };
 
 // Connexion Google : le navigateur du système s'ouvre, l'appli récupère la réponse en local

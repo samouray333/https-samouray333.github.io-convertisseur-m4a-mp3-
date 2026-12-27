@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "private": true,
   "main": "electron/main.cjs",
-  "dependencies": {
+  "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource/anton": "^6.0.0",
@@ -16,9 +16,7 @@
     "@fontsource/montserrat": "^6.0.0",
     "@huggingface/transformers": "^4.3.2",
     "@mediabunny/aac-encoder": "^1.66.8",
-    "mediabunny": "^1.66.8"
-  },
-  "devDependencies": {
+    "mediabunny": "^1.66.8",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2"
@@ -27,6 +25,54 @@
   "scripts": {
     "test": "node --test test/core.test.mjs test/google.test.mjs",
     "build": "node tools/build.mjs",
-    "e2e": "node test/e2e.cjs"
+    "e2e": "node test/e2e.cjs",
+    "windows": "npm run build && electron-builder --win --x64",
+    "android": "npm run build && cd android && gradle assembleRelease",
+    "start": "npm run build && electron ."
+  },
+  "build": {
+    "appId": "com.echomatras.percys",
+    "productName": "Percys",
+    "copyright": "Echo Matras",
+    "files": [
+      "electron/**",
+      "www/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "electronLanguages": [
+      "fr"
+    ],
+    "npmRebuild": false,
+    "publish": null,
+    "win": {
+      "icon": "icones/icone.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "differentialPackage": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Percys",
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "artifactName": "Percys-Installation-${version}.${ext}",
+      "include": "tools/installeur.nsh"
+    },
+    "portable": {
+      "artifactName": "Percys-Portable-${version}.${ext}"
+    }
   }
 }

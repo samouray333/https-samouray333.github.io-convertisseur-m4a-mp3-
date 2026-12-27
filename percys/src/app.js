@@ -7,7 +7,7 @@ const VUES = { jour: ['Aujourd’hui', vueJour], videos: ['Vidéos', vueVideos],
 let courante = 'jour', quitter; export const main = () => $('main');
 export async function aller(v, param) {
   if (!VUES[v]) v = 'jour'; if (quitter && (await quitter()) === false) return; quitter = null; courante = v;
-  $$('nav [data-vue]').forEach((b) => b.setAttribute('aria-current', b.dataset.vue === v ? 'page' : 'false')); document.title = `Percys, ${VUES[v][0]}`;
+  $$('nav [data-vue]').forEach((b) => b.setAttribute('aria-current', b.dataset.vue === v ? 'page' : 'false')); $('.autres')?.setAttribute('aria-current', ['veille', 'com', 'reglages'].includes(v) ? 'page' : 'false'); document.title = `Percys, ${VUES[v][0]}`;
   main().scrollTop = 0; quitter = (await VUES[v][1](main(), param)) || null;
 }
 export const rafraichir = () => aller(courante);
@@ -82,7 +82,7 @@ export function statut(v, s) { v.statut = s; if (s === 'publie' && !v.date) v.da
 const LISTE = { short: ['Accroche dans la première seconde', 'Sous-titres vérifiés', 'Texte à l’écran hors des boutons YouTube', 'La fin donne envie de revoir le début', 'Vidéo liée ajoutée dans YouTube Studio'], long: ['Promesse tenue dans les 30 premières secondes', 'Miniature lisible en tout petit', 'Titre et miniature se complètent', 'Chapitres dans la description', 'Écran de fin vers une autre vidéo', 'Un Short tiré de la vidéo est prévu'] };
 export function fiche(id, tab = 'idee') {
   const v = S.videos.find((x) => x.id === id); if (!v) return; let r;
-  const d = dialogue('<div class="fiche"></div>', 'large', {}, () => { sauver(); rafraichir(); });
+  const d = dialogue('<div class="fiche"></div>', 'large', {}, () => { if (!['titre', 'script', 'accroche', 'notes', 'description', 'ytId'].some((k) => v[k])) S.videos = S.videos.filter((x) => x !== v); sauver(); rafraichir(); });
   const go = (t) => { tab = t; dessin(); };
   const dessin = () => {
     const lies = !!v.ytId, tags = C.nettoieTags(v.tags), s = v.stats || {};
@@ -140,8 +140,8 @@ export function fiche(id, tab = 'idee') {
 }
 function prompteur(txt) {
   if (!txt.trim()) return toast('Écris d’abord ton script.', 'erreur'); let vit = 45, t = 34, mir = false, joue = false, der, y = 0, fini = false;
-  const d = dialogue(`<div class="ptxt"><div>${esc(txt.replace(/\[[^\]]*\][^\S\n]*/g, '')).replace(/\n/g, '<br>')}</div></div><div class="pbar"><button class="b fort" data-a="joue">Lancer</button><label>Vitesse<input type="range" min="10" max="140" value="${vit}" data-r="v"></label><label>Taille<input type="range" min="20" max="80" value="${t}" data-r="t"></label><button class="b" data-a="mir">Miroir</button><button class="b" data-a="debut">Début</button><button class="b" data-a="fermer">Fermer</button></div>`, 'prompteur', { joue: () => bascule(), mir: () => { mir = !mir; z.style.transform = mir ? 'scaleX(-1)' : ''; }, debut: () => { z.scrollTop = y = 0; } }, () => { fini = true; P.occupe(false); });
-  const z = $('.ptxt', d); z.style.fontSize = t + 'px'; const bascule = () => { joue = !joue; y = z.scrollTop; der = performance.now(); $('[data-a=joue]', d).textContent = joue ? 'Pause' : 'Lancer'; P.occupe(joue); };
+  const d = dialogue(`<div class="ptxt"><div>${esc(txt.replace(/\[[^\]]*\][^\S\n]*/g, '')).replace(/\n/g, '<br>')}</div></div><div class="pbar"><button class="b fort" data-a="joue">Lancer</button><label>Vitesse<input type="range" min="10" max="140" value="${vit}" data-r="v"></label><label>Taille<input type="range" min="20" max="80" value="${t}" data-r="t"></label><button class="b" data-a="mir">Miroir</button><button class="b" data-a="debut">Début</button><button class="b" data-a="fermer">Fermer</button></div>`, 'prompteur', { joue: () => bascule(), mir: () => { mir = !mir; z.style.transform = mir ? 'scaleX(-1)' : ''; }, debut: () => { z.scrollTop = y = 0; } }, () => { fini = true; P.ecran(false); });
+  const z = $('.ptxt', d); z.style.fontSize = t + 'px'; const bascule = () => { joue = !joue; y = z.scrollTop; der = performance.now(); $('[data-a=joue]', d).textContent = joue ? 'Pause' : 'Lancer'; P.ecran(joue); };
   d.oninput = (e) => { if (e.target.dataset.r === 'v') vit = +e.target.value; else z.style.fontSize = e.target.value + 'px'; }; d.onkeydown = (e) => { if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); bascule(); } }; z.onclick = bascule;
   requestAnimationFrame(function boucle(n) { if (fini) return; if (joue) { y += (vit * (n - der)) / 1000; z.scrollTop = y; } der = n; requestAnimationFrame(boucle); });
 }
@@ -155,8 +155,8 @@ export function majRappels() {
 (async () => {
   try { await demarrer(); } catch (e) { console.error(e); main().innerHTML = '<div class="vide"><h3>Percys ne peut pas ouvrir ses données</h3><p>Ferme les autres fenêtres de Percys, vérifie l’espace libre, puis relance.</p></div>'; return; }
   theme(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
-  $('nav').innerHTML = `<div class="marque"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30h12v12h12V30h12" /><path class="fl" d="M24 34V8M14 17 24 7l10 10"/></svg><b>Percys</b></div>` + Object.entries(VUES).map(([k, [n]]) => `<button data-vue="${k}">${ico(k)}<span>${n}</span></button>`).join('');
-  $('nav').onclick = (e) => { const b = e.target.closest('[data-vue]'); if (b) aller(b.dataset.vue); };
+  $('nav').innerHTML = `<div class="marque"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30h12v12h12V30h12" /><path class="fl" d="M24 34V8M14 17 24 7l10 10"/></svg><b>Percys</b></div>` + Object.entries(VUES).map(([k, [n]]) => `<button data-vue="${k}"${['veille', 'com', 'reglages'].includes(k) ? ' class="second"' : ''}>${ico(k)}<span>${n}</span></button>`).join('') + `<button class="autres" data-plus>${ico('autres')}<span>Plus</span></button>`;
+  $('nav').onclick = (e) => { const b = e.target.closest('[data-vue]'); if (b) return aller(b.dataset.vue); if (e.target.closest('[data-plus]')) { const d = dialogue(['veille', 'com', 'reglages'].map((k) => `<button class="b" data-a="va" data-v="${k}">${ico(k)}${VUES[k][0]}</button>`).join(''), 'petit', { va: (k) => { d.close(); aller(k); } }); } };
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && /^[1-8]$/.test(e.key) && !$('dialog[open]')) { e.preventDefault(); aller(Object.keys(VUES)[+e.key - 1]); } });
   let t; surSauver(() => { clearTimeout(t); t = setTimeout(majRappels, 1500); }); majRappels();
   window.percysAller = aller; // retour Android

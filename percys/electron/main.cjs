@@ -1,11 +1,12 @@
 const { app, BrowserWindow, protocol, net, ipcMain, shell, clipboard, Notification, powerSaveBlocker, safeStorage, Menu } = require('electron');
 const fs = require('node:fs'), fsp = fs.promises, path = require('node:path'), { pathToFileURL } = require('node:url');
 if (process.env.PERCYS_DONNEES) app.setPath('userData', process.env.PERCYS_DONNEES);
+app.commandLine.appendSwitch('lang', 'fr');
 if (!app.requestSingleInstanceLock()) app.quit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'percys', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
 const WWW = path.join(__dirname, '..', 'www'); let fen, google;
 const racine = () => process.env.PERCYS_SORTIE || path.join(app.getPath('documents'), 'Percys'), GENRES = { shorts: 'Shorts', miniatures: 'Miniatures', sauvegardes: 'Sauvegardes' };
-const fichiers = new Map(); let num = 0, bloc = null, minuteurs = [];
+const fichiers = new Map(); let num = 0, bloc = null, veille = null, minuteurs = [];
 const libre = (d, n) => { const { name, ext } = path.parse(n); let p = path.join(d, n); for (let i = 2; fs.existsSync(p); i++) p = path.join(d, `${name} (${i})${ext}`); return p; };
 const actions = {
   async ouvrir(nom, genre) { if (!GENRES[genre]) throw new Error('Dossier inconnu.'); const d = path.join(racine(), GENRES[genre]); await fsp.mkdir(d, { recursive: true }); const p = libre(d, path.basename(String(nom))), h = await fsp.open(p + '.part', 'w'); fichiers.set(++num, { p, h }); return num; },
@@ -15,6 +16,7 @@ const actions = {
   montrer(p) { const r = path.resolve(String(p)); if (r.startsWith(path.resolve(racine()) + path.sep)) shell.showItemInFolder(r); },
   lien(u) { if (/^https:\/\//.test(u)) return shell.openExternal(u); }, copier(t) { clipboard.writeText(String(t)); },
   occupe(o) { if (o && bloc == null) bloc = powerSaveBlocker.start('prevent-app-suspension'); if (!o && bloc != null) { powerSaveBlocker.stop(bloc); bloc = null; } if (!o) fen?.setProgressBar(-1); else fen?.setProgressBar(2); },
+  ecran(o) { if (o && veille == null) veille = powerSaveBlocker.start('prevent-display-sleep'); if (!o && veille != null) { powerSaveBlocker.stop(veille); veille = null; } },
   rappels(j) { minuteurs.forEach(clearTimeout); minuteurs = JSON.parse(j).filter((r) => r.at - Date.now() < 2 ** 31 - 1).map((r) => setTimeout(() => new Notification({ title: r.titre, body: r.texte }).show(), Math.max(0, r.at - Date.now()))); },
   googleConnecter: (...x) => google.connecter(...x), googleJeton: () => google.jeton(), googleConnecte: () => google.connecte(), googleDeconnecter: () => google.deconnecter(),
 };

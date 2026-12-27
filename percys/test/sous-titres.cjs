@@ -1,0 +1,9 @@
+// Transcription réelle dans l'appli : node test/sous-titres.cjs <video avec voix> <tiny|base> <dossier>
+const { _electron } = require('playwright'), path = require('path'); const [, , VID, M, OUT] = process.argv, R = path.join(__dirname, '..');
+(async () => {
+  const app = await _electron.launch({ executablePath: path.join(R, 'node_modules/electron/dist/electron'), args: [R, '--no-sandbox', ...(process.env.HTTPS_PROXY ? ['--proxy-server=' + process.env.HTTPS_PROXY, '--ignore-certificate-errors'] : [])], env: { ...process.env, PERCYS_DONNEES: OUT + '/u-' + M, PERCYS_SORTIE: OUT + '/Percys' } });
+  const p = await app.firstWindow(); p.on('console', (m) => m.type() === 'error' && console.log('  console', m.text().slice(0, 300))); await p.waitForSelector('.suite'); await p.click('nav [data-vue=reglages]'); await p.selectOption('[data-r=modele]', `onnx-community/whisper-${M}_timestamped`); await p.click('nav [data-vue=shorts]');
+  const [c] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-a=ouvrir]')]); await c.setFiles(VID); await p.click('[data-v=sous][data-a=tab]');
+  for (const n of ['premier passage', 'modèle déjà là']) { const t = Date.now(); await p.click('[data-a=transcrire]'); if (n[0] === 'm') await p.click('dialog [data-a=oui]'); await p.waitForSelector('#etatT .rail'); await p.waitForFunction(() => !document.querySelector('#etatT .rail') && (document.querySelector('.lignesS') || document.querySelector('.toast.erreur')), null, { timeout: 80000 }); console.log(M, n, (Date.now() - t) / 1000, 's :', (await p.$$eval('.lignesS div', (l) => l.map((x) => x.children[0].textContent + ' ' + x.children[1].value))).join(' | ') || (await p.innerText('.toast.erreur'))); }
+  await p.screenshot({ path: `${OUT}/voix-${M}.png` }); await app.close();
+})().catch((e) => { console.error('ECHEC', e.message); process.exit(1); });

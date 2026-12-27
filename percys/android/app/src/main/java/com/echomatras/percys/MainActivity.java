@@ -3,7 +3,7 @@ import android.Manifest; import android.app.Activity; import android.content.*; 
 import androidx.webkit.WebViewAssetLoader; import java.io.*; import java.nio.ByteBuffer; import java.nio.channels.FileChannel; import java.util.*; import java.util.concurrent.*; import org.json.*;
 public class MainActivity extends Activity {
   private static final String ORIGINE = "https://appassets.androidplatform.net/";
-  private WebView web; private ValueCallback<Uri[]> choix; private Google google; private final ExecutorService fil = Executors.newCachedThreadPool();
+  private static long dernierPlantage; private WebView web; private ValueCallback<Uri[]> choix; private Google google; private final ExecutorService fil = Executors.newCachedThreadPool();
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b); google = new Google(this); web = new WebView(this); web.setBackgroundColor(0xFF2A1238);
     FrameLayout f = new FrameLayout(this); f.setBackgroundColor(0xFF2A1238); f.addView(web); setContentView(f);
@@ -14,7 +14,7 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return l.shouldInterceptRequest(r.getUrl()); }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().startsWith(ORIGINE); }
-      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { stopService(new Intent(MainActivity.this, TravailService.class)); recreate(); return true; }
+      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { TravailService.voulu = false; if (TravailService.pret) stopService(new Intent(MainActivity.this, TravailService.class)); long t = SystemClock.elapsedRealtime(); boolean boucle = dernierPlantage > 0 && t - dernierPlantage < 30000; dernierPlantage = t; if (boucle) { android.widget.Toast.makeText(MainActivity.this, "Mets à jour « Android System WebView » dans le Play Store, puis relance Percys.", android.widget.Toast.LENGTH_LONG).show(); finish(); } else recreate(); return true; }
     });
     web.setWebChromeClient(new WebChromeClient() {
       @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
   @Override protected void onActivityResult(int q, int r, Intent d) { super.onActivityResult(q, r, d); if (q == 7 && choix != null) { choix.onReceiveValue(r == RESULT_OK && d != null && d.getData() != null ? new Uri[]{d.getData()} : null); choix = null; } }
   private void retour() { web.evaluateJavascript("window.percysRetourArriere?window.percysRetourArriere():false", v -> { if (!"true".equals(v)) moveTaskToBack(true); }); }
   @SuppressWarnings("deprecation") @Override public void onBackPressed() { retour(); }
-  @Override protected void onDestroy() { stopService(new Intent(this, TravailService.class)); web.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { TravailService.voulu = false; if (TravailService.pret) stopService(new Intent(this, TravailService.class)); web.destroy(); super.onDestroy(); }
   private void js(String s) { runOnUiThread(() -> web.evaluateJavascript(s, null)); }
   private static class Sortie { Uri uri; ParcelFileDescriptor p; FileChannel c; String nom, lieu; }
   /** Méthodes appelées par l'interface. Un retour qui commence par « ! » est une erreur. */
@@ -48,7 +48,8 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void partager(String u, String mime) { Uri x = Uri.parse(u); if (!"media".equals(x.getAuthority())) return; Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, x).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.setClipData(ClipData.newRawUri("", x)); runOnUiThread(() -> startActivity(Intent.createChooser(i, "Partager"))); }
     @JavascriptInterface public void lien(String u) { if (u.startsWith("https://")) runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (ActivityNotFoundException ignore) {} }); }
     @JavascriptInterface public void copier(String t) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Percys", t))); }
-    @JavascriptInterface public void occupe(boolean o) { runOnUiThread(() -> { Intent i = new Intent(MainActivity.this, TravailService.class); if (o) { getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); try { startForegroundService(i); } catch (RuntimeException ignore) {} } else { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); stopService(i); } }); }
+    @JavascriptInterface public void occupe(boolean o) { runOnUiThread(() -> { Intent i = new Intent(MainActivity.this, TravailService.class); TravailService.voulu = o; if (o) { getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); try { startForegroundService(i); } catch (RuntimeException ignore) {} } else { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); if (TravailService.pret) stopService(i); } }); }
+    @JavascriptInterface public void ecran(boolean o) { runOnUiThread(() -> { if (o) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
     @JavascriptInterface public void rappels(String j) { fil.execute(() -> Rappel.programmer(MainActivity.this, j)); }
     @JavascriptInterface public boolean googleConnecte() { return google.connecte(); }
     @JavascriptInterface public void googleDeconnecter() { google.deconnecter(); }
