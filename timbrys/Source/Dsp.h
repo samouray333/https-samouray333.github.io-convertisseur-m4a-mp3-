@@ -202,17 +202,19 @@ struct Comp // deux étages : crête rapide puis nivellement lent
 
 struct DeEss
 {
-    float sr = 48000, eh = 0, ef = 0, g = 0; Svf hp; float at = 0, rl = 0;
-    void prepare (float s) { sr = s; hp.set (Svf::hp, 5200, 0.707f, 0, s); hp.reset(); at = coef (1, s); rl = coef (45, s); eh = ef = g = 0; }
+    float sr = 48000, eh = 0, ef = 0, g = 0; Svf hp, shelf; float at = 0, rl = 0; int tick = 0;
+    void prepare (float s) { sr = s; hp.set (Svf::hp, 5200, 0.707f, 0, s); hp.reset(); shelf.reset(); shelf.set (Svf::highShelf, 4700, 0.8f, 0, s); tick = 0; at = coef (1, s); rl = coef (45, s); eh = ef = g = 0; }
     void process (float& l, float& r, float amt)
     {
         const float hl = hp.run (l, 0), hr = hp.run (r, 1);
         const float ph = std::max (std::abs (hl), std::abs (hr)), pf = std::max (std::abs (l), std::abs (r));
         eh += (ph - eh) * (ph > eh ? at : rl); ef += (pf - ef) * (pf > ef ? at : rl);
         float red = 0;
-        if (eh > 0.0005f) red = clamp ((g2db (eh / (ef + 1.0e-6f)) - (-3 - 18 * amt)) * 1.0f, 0, 6 + 14 * amt);
+        if (eh > 0.0005f) red = clamp ((g2db (eh / (ef + 1.0e-6f)) - (-3 - 14 * amt)) * 0.85f, 0, 4 + 12 * amt);
         g += (red - g) * (red > g ? at : rl);
-        const float k = db2g (-g) - 1; l += hl * k; r += hr * k;
+        // plateau aigu dynamique : coupe vraiment dès 5 kHz (soustraire un passe-haut déphasé n'y faisait presque rien)
+        if ((tick++ & 7) == 0) shelf.set (Svf::highShelf, 4700, 0.8f, -g, sr);
+        l = shelf.run (l, 0); r = shelf.run (r, 1);
     }
 };
 
