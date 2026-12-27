@@ -1,5 +1,5 @@
 {
-  "name": "detectys", "productName": "Detectys", "version": "1.0.0", "description": "Laboratoire d'empreintes audio IA", "author": "Echo Matras", "license": "UNLICENSED", "private": true, "type": "module", "main": "electron/main.cjs",
+  "name": "detectys", "productName": "Detectys", "version": "1.1.0", "description": "Laboratoire d'empreintes audio IA", "author": "Echo Matras", "license": "UNLICENSED", "private": true, "type": "module", "main": "electron/main.cjs",
   "scripts": { "test": "node --test test/core.test.mjs", "build": "node tools/build.mjs", "start": "npm run build && electron .", "windows": "npm run build && electron-builder --win --x64" },
   "devDependencies": { "@fontsource-variable/archivo": "^5.0.0", "@fontsource-variable/jetbrains-mono": "^5.0.0", "electron": "^45.8.2", "electron-builder": "^26.18.0", "esbuild": "^0.28.2", "onnxruntime-web": "^1.20.0" },
   "build": { "appId": "com.echomatras.detectys", "productName": "Detectys", "copyright": "Echo Matras", "files": ["electron/**", "www/**", "package.json"], "directories": { "output": "dist" }, "electronLanguages": ["fr"], "npmRebuild": false, "publish": null,

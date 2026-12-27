@@ -1,9 +1,10 @@
-# Detectys 1.0.0 (Windows)
+# Detectys 1.1.0 (Windows)
 
 Analyse un titre et montre **où** se trouvent les traces laissées par un outil de musique IA : fréquences, moments, voie centre ou côtés. Tout se passe sur le PC, l'appli bloque toute connexion sortante.
 
 ## Ce qu'elle cherche
 - **Signatures d'outils** : pics fins et réguliers laissés par le générateur. Suno (un tous les 200 Hz) et Udio (un tous les 93,75 Hz) sont intégrés. Flow Music, Treblo et tout autre outil s'apprennent avec 5 titres bruts ou plus.
+- **Motif inconnu** : pics posés sur une grille parfaitement régulière, signe d'une machine, même si l'outil n'a pas été appris.
 - **AudioSeal** : vrai filigrane public (Meta), avec son détecteur officiel.
 - **Fichier** : étiquettes, mentions d'outils IA, déclaration C2PA (présence, sans vérifier la signature).
 
@@ -22,7 +23,7 @@ npm install
 npm test
 npm start
 npm run windows     # dist/ ; sous Linux il faut Wine, variable TMPDIR retirée
-node test/e2e.cjs <dossier de sons> <fichier AudioSeal.wav> <sortie>
+node test/e2e.cjs <dossier de sons> <fichier AudioSeal.wav> <sortie> <motif-inconnu.wav>
 ```
 
 ## Licences

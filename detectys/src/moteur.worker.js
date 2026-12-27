@@ -5,7 +5,7 @@ let ref, hum, hb, base, seal; const pret = (async () => {
 const reduire = (g, d) => { const T = 48, h = Float32Array.from({ length: T * 2 + 1 }, (_, i) => { const x = i - T; return (x ? Math.sin((Math.PI * x) / 3.15) / (Math.PI * x) : 1 / 3.15) * (0.5 + 0.5 * Math.cos((Math.PI * x) / (T + 1))); }), o = new Float32Array(Math.floor(g.length / 3)); for (let i = 0; i < o.length; i++) { let s = 0; const c = i * 3; for (let j = Math.max(-T, -c); j <= T && c + j < g.length; j++) s += h[j + T] * (g[c + j] + d[c + j]) * 0.5; o[i] = s; } return o; };
 const ACT = {
   async analyser({ g, d, sigs }, dire) {
-    const a = C.analyser(g, d, (p) => dire(p * 0.9), 1400), S = { ...base, ...sigs }, v = {}; for (const k in S) v[k] = C.verdict(a, S[k]); dire(0.97);
+    const a = C.analyser(g, d, (p) => dire(p * 0.9), 1400), S = { ...base, ...sigs }, v = {}; for (const k in S) v[k] = C.verdict(a, S[k]); const mo = C.motif(a); if (mo) v.motif = mo; dire(0.97);
     const tr = C.traces(a, ref); for (const t of tr) t.humains = hum.filter((r) => r[t.i] > t.db * 0.6).length / hum.length;
     const m = new Float32Array(2 * C.NK); for (let i = 0; i < m.length; i++) m[i] = ref.m[i] + 2 * Math.sqrt(ref.v[i]);
     return { v, traces: tr, peigne: C.peigne(a.r), r: C.serrer(a.r), b: a.blocs.map((b) => [b.t0, b.t1, b.r && C.serrer(b.r)]), img: a.img, IW: a.IW, IH: a.IH, duree: a.duree, coupe: a.coupe, stereo: a.stereo, humain: m };

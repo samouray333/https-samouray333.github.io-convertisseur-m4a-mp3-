@@ -73,6 +73,17 @@ export function peigne(r) {
   let best = { pas: 0, z: 0 }; for (let c = 0; c < 2; c++) { const x = r.subarray(c * NK, (c + 1) * NK); let m = 0, v = 0, n = 0; for (const q of x) if (!Number.isNaN(q)) { m += q; v += q * q; n++; } if (n < NK / 2) continue; m /= n; const e = Math.sqrt(v / n - m * m);
     for (let p = 40; p <= 1200; p += p < 200 ? 0.25 : 1) { let s = 0, k = 0; for (let f = Math.ceil(1000 / p) * p; f < 15850; f += p) { const j = Math.round(f / HZ) - K0; if (j < 0 || j >= NK) continue; const q = x[j]; if (!Number.isNaN(q)) { s += Math.min(q, 3); k++; } } if (k < 12) continue; const z = ((s / k - m) / e) * Math.sqrt(k); if (z > best.z) best = { pas: p, z, cote: c === 1, n: k }; } } return best;
 }
+// Motif de machine : pics posés exactement sur une grille ronde (50, 93,75, 200 Hz...), sans connaître l'outil. Comparé aux mêmes grilles légèrement étirées.
+export const GRILLES = [50, 75, 100, 150, 200, 300, 400, 93.75, 187.5, 375, 46.875, 86.1328, 172.2656, 344.5313, 43.0664, 62.5, 125, 250, 500], MOTIF = { faible: 9.5, fort: 15.9, bloc: 4 };
+const ETIRE = (() => { const o = []; for (let f = 0.9; f < 1.1; f += 0.002) if (Math.abs(f - 1) > 0.004) o.push(f); return o; })();
+const grille = (r, q) => { let s = 0, n = 0; for (let c = 0; c < 2; c++) for (let F = Math.ceil(2000 / q) * q; F < 15800; F += q) { const x = F / HZ - K0, a = Math.floor(x); if (a < 0 || a + 1 >= NK) continue; const u = r[c * NK + a], v = u + (r[c * NK + a + 1] - u) * (x - a); if (!Number.isNaN(v)) { s += Math.min(2.5, v); n++; } } return n < 20 ? 0 : s / Math.sqrt(n); };
+export const mesureGrille = (r, p) => { const a = ETIRE.map((f) => grille(r, p * f)).sort((x, y) => x - y), m = a[a.length >> 1]; return (grille(r, p) - m) / Math.max(0.5, a[Math.floor(a.length * 0.84)] - m); };
+export function motif(a) {
+  let z = 0, pas = 0; for (const p of GRILLES) { const x = mesureGrille(a.r, p); if (x > z) { z = x; pas = p; } } if (z < MOTIF.faible) return null;
+  const i = []; for (let c = 0; c < 2; c++) for (let F = Math.ceil(1000 / pas) * pas; F < 15850; F += pas) { const k = Math.round(F / HZ) - K0; if (k < 1 || k >= NK - 1) continue; const j = c * NK + k; if (Math.max(a.r[j - 1], a.r[j], a.r[j + 1]) > 0.6) i.push(j); } i.sort((x, y) => a.r[y] - a.r[x]);
+  const temps = a.blocs.map((b) => { const s = b.r ? mesureGrille(b.r, pas) : NaN; return { t0: b.t0, t1: b.t1, s, oui: s > MOTIF.bloc }; }), lus = temps.filter((t) => !Number.isNaN(t.s)).length;
+  return { s: z, pas, niveau: z > MOTIF.fort ? 'nette' : 'faible', vitesse: 1, temps, part: lus ? temps.filter((t) => t.oui).length / lus : 0, force: Math.min(1, z / 20), i };
+}
 // Validation croisée : chaque titre est jugé par une signature apprise sans lui
 export function valider(L, ref, hum) { const tour = Math.min(L.length, 12), H = hum.filter((_, i) => i % 3 === 0); let ok = 0; for (let q = 0; q < tour; q++) { const g = apprendre(L.filter((_, i) => i % tour !== q), ref), th = quantile(H.map((r) => mesure(r, g).z), 0.99); const t = L.filter((_, i) => i % tour === q); ok += t.filter((r) => mesure(r, g).z > th).length; } return ok / L.length; }
 export const MIN_TITRES = 5;
