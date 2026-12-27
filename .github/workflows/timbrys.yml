@@ -18,7 +18,7 @@ jobs:
         run: D:/b/TimbrysTests_artefacts/Release/TimbrysTests.exe interface.png
       - name: pluginval
         run: |
-          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip && unzip -q pv.zip
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip && 7z x -y pv.zip > /dev/null
           ./pluginval.exe --strictness-level 8 --validate-in-process --validate "$(cygpath -wa D:/b/Timbrys_artefacts/Release/VST3/Timbrys.vst3)"
       - name: Installeur
         run: |
