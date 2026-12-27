@@ -443,7 +443,8 @@ void MainComponent::finishExport()
 
     auto bands = r.bands;
     std::sort (bands.begin(), bands.end(), [] (auto& a, auto& b) { return a.meanReductionDb > b.meanReductionDb; });
-    String text = done->outputs[0].getFullPathName() + "\n\n" + fr ("Bandes les plus réduites (moyenne) :\n");
+    String text = done->outputs[0].getFullPathName() + "\n\n"
+                + (bands.empty() ? fr ("Aucun pic à corriger n'a été trouvé.\n") : fr ("Bandes les plus réduites (moyenne) :\n"));
     for (size_t i = 0; i < jmin ((size_t) 5, bands.size()); ++i)
         text << "  " << String (roundToInt (bands[i].freq)) << " Hz : -" << String (bands[i].meanReductionDb, 1) << " dB\n";
     text << fr ("\nCrête de sortie : ") << String (r.peakDb, 1) << " dBFS";

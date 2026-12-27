@@ -21,6 +21,7 @@ private:
     struct Group { juce::String title; std::vector<int> knobs; juce::Rectangle<int> bounds; };
 
     void timerCallback() override;
+    void chooseMode();
     void showPresets();
     void savePreset();
     void toggleAB();
@@ -37,7 +38,6 @@ private:
     presets::Values otherSlot;          // réglages de l'emplacement A ou B non affiché
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enableAttachment, deltaAttachment, linkAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     juce::TooltipWindow tooltips { this, 500 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicNotchEditor)

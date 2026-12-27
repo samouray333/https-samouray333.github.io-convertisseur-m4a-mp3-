@@ -19,6 +19,8 @@ const std::vector<Factory>& factory()
 {
     static const std::vector<Factory> list {
         { "Réglages par défaut", {} },
+        { "Auto",                { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 4.0f } } },
+        { "Auto ferme",          { { "autoDetect", 1.0f }, { "threshold", 3.0f }, { "maxReduction", 9.0f } } },
         { "Doux",                { { "threshold", 4.0f }, { "maxReduction", 2.0f }, { "slope", 0.5f }, { "envelopeMs", 100.0f } } },
         { "Sélectif",            { { "threshold", 3.0f } } },
         { "Ferme",               { { "threshold", 3.0f }, { "maxReduction", 9.0f }, { "slope", 1.5f } } },

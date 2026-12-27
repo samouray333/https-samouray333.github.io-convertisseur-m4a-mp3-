@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Runtime MSVC statique : aucun « Visual C++ Redistributable » à installer.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(DynamicNotch VERSION 1.1.0 LANGUAGES C CXX)
+project(DynamicNotch VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,6 +35,7 @@ set(DN_DEFINITIONS
 
 set(DN_SHARED_SOURCES
     Source/DynamicNotchCore.cpp
+    Source/PeakFinder.cpp
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/Presets.cpp
@@ -90,5 +91,5 @@ target_link_libraries(DynamicNotchApp PRIVATE
 
 # ---------------------------------------------------------------------- Tests
 enable_testing()
-add_executable(CoreTests tests/CoreTests.cpp Source/DynamicNotchCore.cpp)
+add_executable(CoreTests tests/CoreTests.cpp Source/DynamicNotchCore.cpp Source/PeakFinder.cpp)
 add_test(NAME CoreTests COMMAND CoreTests)

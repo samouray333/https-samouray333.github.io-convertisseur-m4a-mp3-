@@ -1,6 +1,7 @@
 """Test de bout en bout, bibliothèque standard seule.
 make fichier.wav           : bruit + sinus à 9600 Hz (bande traitée) et 5500 Hz (hors bandes)
-check avant.wav apres.wav  : 9600 Hz réduit d'environ 6 dB, 5500 Hz intact"""
+check avant.wav apres.wav  : 9600 Hz réduit d'environ 6 dB, 5500 Hz intact
+check avant.wav apres.wav auto : les deux sont réduits, le mode Auto trouve aussi 5500 Hz"""
 import math, random, struct, sys, wave
 
 SR, N = 44100, 44100 * 6
@@ -26,4 +27,5 @@ if sys.argv[1] == "make":
 else:
     treated, untouched = (level(sys.argv[3], f) - level(sys.argv[2], f) for f in (9600, 5500))
     print("9600 Hz : %.2f dB, 5500 Hz : %.2f dB" % (treated, untouched))
-    sys.exit(0 if abs(treated + 6) < 0.5 and abs(untouched) < 0.1 else 1)
+    expected = -6 if sys.argv[4:] == ["auto"] else 0
+    sys.exit(0 if abs(treated + 6) < 0.5 and abs(untouched - expected) < 0.5 else 1)

@@ -10,6 +10,7 @@
 namespace
 {
     constexpr double pi = 3.14159265358979323846;
+    constexpr int releaseAfter = 6;      // mode auto : analyses sans pic avant d'abandonner une bande (0,3 s)
 
     float limit (float v, float lo, float hi, float fallback)
     {
@@ -40,6 +41,7 @@ void DynamicNotchCore::prepare (double sampleRate, int, int numCh)
     mixStep  = 1.0 / (0.02 * sr);
     gainCoef = 1.0 - std::exp (-1.0 / (0.01 * sr));
     numBands = 0;
+    finder.prepare (sr);
     rebuildBands();
     setParams (params);
     reset();
@@ -66,11 +68,18 @@ void DynamicNotchCore::setParams (const Params& raw)
     const auto p = sanitise (raw);
     const bool rebuild = p.mode != params.mode || p.fmin != params.fmin || p.fmax != params.fmax
                       || p.step != params.step || p.qNarrow != params.qNarrow || p.qWide != params.qWide;
+    const bool autoReady = params.mode == modeAuto && numBands == PeakFinder::maxPeaks;
     params = p;
     envCoef    = 1.0 - std::exp (-1.0 / (params.envelopeMs * 0.001 * sr));
     gainTarget = std::pow (10.0, params.outputGainDb / 20.0);
 
-    if (rebuild)
+    if (rebuild && params.mode == modeAuto && autoReady)
+    {
+        for (size_t i = 0; i < (size_t) numBands; ++i)      // les pics trouvés restent en place
+            designBand (i);
+        updateOverlap();
+    }
+    else if (rebuild)
         rebuildBands();
 }
 
@@ -80,13 +89,25 @@ void DynamicNotchCore::rebuildBands()
     const double top = 0.49 * sr;    // au-delà, le filtre n'a plus de sens (Nyquist)
     int count = 0;
 
+    if (params.mode == modeAuto)
+    {
+        freq.fill (0.0);
+        weakFor.fill (0);
+        finder.reset();
+        clearBands (0, maxBands);
+    }
+
     auto add = [&] (double f)
     {
         if (count < maxBands && f < top)
             freq[(size_t) count++] = f;
     };
 
-    if (params.mode == 0)
+    if (params.mode == modeAuto)
+    {
+        count = PeakFinder::maxPeaks;      // emplacements, remplis par placeAutoBands()
+    }
+    else if (params.mode == 0)
     {
         for (double f : { 3200.0, 4400.0, 6600.0, 7400.0, 8000.0, 9600.0, 10000.0, 12800.0, 13400.0, 14600.0 })
             add (f);
@@ -102,44 +123,124 @@ void DynamicNotchCore::rebuildBands()
         }
     }
 
-    // Filtre d'état TPT (Zavalishin) : même réponse que le biquad passe-bande (transformée
-    // bilinéaire, gain 1 au centre), mais stable quand les coefficients sont automatisés.
-    auto design = [] (Coefs& c, size_t i, double tanHalf, double q)
-    {
-        c.k[i]  = 1.0 / q;
-        c.a1[i] = 1.0 / (1.0 + tanHalf * (tanHalf + c.k[i]));
-        c.a2[i] = tanHalf * c.a1[i];
-        c.a3[i] = tanHalf * c.a2[i];
-    };
-
-    Lane warped {};
     for (size_t i = 0; i < (size_t) count; ++i)
-    {
-        warped[i] = std::tan (pi * freq[i] / sr);
-        design (narrow, i, warped[i], params.qNarrow);
-        design (wide,   i, warped[i], params.qWide);
-        shownFreq[i].store ((float) freq[i], std::memory_order_relaxed);
-    }
-
-    // Quand des bandes serrées se recouvrent, leurs soustractions s'additionnent : sans
-    // correction, le plafond de réduction serait dépassé (voire la phase inversée).
-    // On divise donc par la somme des parties réelles des filtres au centre de la bande.
-    for (size_t i = 0; i < (size_t) count; ++i)
-    {
-        double sum = 0.0;
-        for (size_t j = 0; j < (size_t) count; ++j)
-        {
-            const double x = params.qNarrow * (warped[i] / warped[j] - warped[j] / warped[i]);
-            sum += 1.0 / (1.0 + x * x);
-        }
-        invOverlap[i] = 1.0 / sum;
-    }
+        designBand (i);
 
     if (count > previous)
         clearBands (previous, count);
 
     numBands = count;
     shownBands.store (count, std::memory_order_relaxed);
+    updateOverlap();
+}
+
+// Filtre d'état TPT (Zavalishin) : même réponse que le biquad passe-bande (transformée
+// bilinéaire, gain 1 au centre), mais stable quand les coefficients sont automatisés.
+void DynamicNotchCore::designBand (size_t i)
+{
+    shownFreq[i].store ((float) freq[i], std::memory_order_relaxed);
+    if (freq[i] <= 0.0)
+        return;
+
+    warped[i] = std::tan (pi * freq[i] / sr);
+    auto design = [i] (Coefs& c, double tanHalf, double q)
+    {
+        c.k[i]  = 1.0 / q;
+        c.a1[i] = 1.0 / (1.0 + tanHalf * (tanHalf + c.k[i]));
+        c.a2[i] = tanHalf * c.a1[i];
+        c.a3[i] = tanHalf * c.a2[i];
+    };
+    design (narrow, warped[i], params.qNarrow);
+    design (wide,   warped[i], params.qWide);
+}
+
+// Quand des bandes serrées se recouvrent, leurs soustractions s'additionnent : sans
+// correction, le plafond de réduction serait dépassé (voire la phase inversée).
+// On divise donc par la somme des parties réelles des filtres au centre de la bande.
+void DynamicNotchCore::updateOverlap()
+{
+    for (size_t i = 0; i < (size_t) numBands; ++i)
+    {
+        double sum = 0.0;
+        for (size_t j = 0; j < (size_t) numBands; ++j)
+        {
+            if (freq[i] <= 0.0 || freq[j] <= 0.0)
+                continue;
+            const double x = params.qNarrow * (warped[i] / warped[j] - warped[j] / warped[i]);
+            sum += 1.0 / (1.0 + x * x);
+        }
+        invOverlap[i] = sum > 0.0 ? 1.0 / sum : 1.0;
+    }
+}
+
+void DynamicNotchCore::placeAutoBands()
+{
+    constexpr double startDb = 10.0, keepDb = 6.0;      // hystérésis : une bande ne clignote pas
+    const double high = std::min ((double) params.fmax, 0.45 * sr);
+    finder.analyse (params.fmin, high, startDb);
+
+    std::array<bool, PeakFinder::maxPeaks> used {};
+    const auto slots = (size_t) numBands;
+
+    // 1. Les bandes en place suivent leur pic, ou se libèrent s'il a disparu.
+    for (size_t i = 0; i < slots; ++i)
+    {
+        if (freq[i] <= 0.0)
+            continue;
+
+        const double reach = std::max (3.0 * finder.binWidth(), freq[i] * 0.004);
+        int best = -1;
+        for (int p = 0; p < finder.numPeaks(); ++p)
+            if (! used[(size_t) p] && std::abs (finder.peak (p).freq - freq[i]) < reach
+                && (best < 0 || std::abs (finder.peak (p).freq - freq[i]) < std::abs (finder.peak (best).freq - freq[i])))
+                best = p;
+
+        if (best >= 0)
+        {
+            used[(size_t) best] = true;
+            freq[i] += 0.5 * (finder.peak (best).freq - freq[i]);
+            designBand (i);
+            weakFor[i] = 0;
+            continue;
+        }
+
+        const bool inRange = freq[i] >= params.fmin - reach && freq[i] <= high + reach;
+        weakFor[i] = inRange && finder.excessNear (freq[i]) >= keepDb ? 0 : weakFor[i] + 1;
+        if (weakFor[i] >= releaseAfter && std::max (channels[0].g[i], channels[1].g[i]) < 1.0e-4)
+        {
+            freq[i] = 0.0;
+            designBand (i);
+        }
+    }
+
+    // 2. Les nouveaux pics, du plus marqué au moins marqué, prennent les places libres.
+    for (int p = 0; p < finder.numPeaks(); ++p)
+    {
+        if (used[(size_t) p])
+            continue;
+        const double f = finder.peak (p).freq;
+        bool tooClose = false;
+        size_t slot = slots;
+        for (size_t i = 0; i < slots; ++i)
+        {
+            if (freq[i] <= 0.0) slot = std::min (slot, i);
+            else tooClose = tooClose || std::abs (freq[i] - f) < f / params.qNarrow;
+        }
+        if (tooClose || slot == slots)
+            continue;
+
+        freq[slot] = f;
+        weakFor[slot] = 0;
+        designBand (slot);
+        clearBands ((int) slot, (int) slot + 1);
+    }
+    updateOverlap();
+}
+
+void DynamicNotchCore::restartKeepingPeaks()
+{
+    clearBands (0, maxBands);
+    controlCounter = 0;
 }
 
 void DynamicNotchCore::updateGains()
@@ -154,7 +255,8 @@ void DynamicNotchCore::updateGains()
         {
             double red = 0.0;
 
-            if (c.envN[i] + c.envW[i] > 1.0e-12)       // -120 dBFS : silence, on ne touche à rien
+            const bool live = freq[i] > 0.0 && (params.mode != modeAuto || weakFor[i] < releaseAfter);
+            if (live && c.envN[i] + c.envW[i] > 1.0e-12)       // -120 dBFS : silence, on ne touche à rien
             {
                 const double excess = 10.0 * std::log10 ((c.envN[i] + 1.0e-18) / (c.envW[i] + 1.0e-18)) + offsetDb;
                 red = std::clamp (excess - params.thresholdDb, 0.0, maxRed);
@@ -203,8 +305,17 @@ void DynamicNotchCore::process (const float* const* in, float* const* out, int n
     const auto nb = (size_t) numBands;
     Lane sub;
 
+    const bool automatic = params.mode == modeAuto;
+
     for (int s = 0; s < numSamples; ++s)
     {
+        if (automatic && numChannels > 0)
+        {
+            const float l = in[0][s], r = numChannels > 1 ? in[1][s] : 0.0f;
+            if (finder.push (std::isfinite (l) ? l : 0.0, std::isfinite (r) ? r : 0.0))
+                placeAutoBands();
+        }
+
         if (controlCounter == 0)
         {
             updateGains();

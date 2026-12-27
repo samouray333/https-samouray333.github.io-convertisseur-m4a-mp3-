@@ -12,7 +12,7 @@ DynamicNotchProcessor::DynamicNotchProcessor()
     auto get = [this] (const char* id) { return apvts.getRawParameterValue (id); };
     raw = { get ("enable"), get ("outputGain"), get ("mode"), get ("fmin"), get ("fmax"), get ("step"),
             get ("qNarrow"), get ("qWide"), get ("threshold"), get ("maxReduction"), get ("slope"), get ("envelopeMs"),
-            get ("stereoLink"), get ("delta") };
+            get ("stereoLink"), get ("delta"), get ("autoDetect") };
 }
 
 // Les identifiants sont définitifs : en renommer un casserait les projets enregistrés.
@@ -45,6 +45,9 @@ AudioProcessorValueTreeState::ParameterLayout DynamicNotchProcessor::createLayou
     // Ajoutés en 1.1 : toujours à la fin, et désactivés pour ne pas changer les anciens projets.
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "stereoLink", 2 }, "Stereo Link", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "delta", 2 }, "Delta", false));
+
+    // Ajouté en 1.2. Paramètre séparé : un 3e choix dans Mode décalerait l'automation des anciens projets.
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "autoDetect", 3 }, "Auto", false));
     return layout;
 }
 
@@ -53,7 +56,7 @@ DynamicNotchCore::Params DynamicNotchProcessor::getCoreParams() const
     DynamicNotchCore::Params p;
     p.enabled        = raw.enable->load() > 0.5f;
     p.outputGainDb   = raw.outputGain->load();
-    p.mode           = roundToInt (raw.mode->load());
+    p.mode           = raw.autoDetect->load() > 0.5f ? DynamicNotchCore::modeAuto : roundToInt (raw.mode->load());
     p.fmin           = raw.fmin->load();
     p.fmax           = raw.fmax->load();
     p.step           = raw.step->load();

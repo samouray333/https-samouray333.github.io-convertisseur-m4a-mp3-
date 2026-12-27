@@ -105,6 +105,28 @@ int main()
         check (run (p, in, 48000, 1) == run (p, in, 48000, 512) && run (p, in, 48000, 333) == run (p, in, 48000, 4096),
                "resultat identique quelle que soit la taille de bloc");
     }
+    for (double sr : { 44100.0, 96000.0, 192000.0 })
+    {
+        // Mode auto : trois pics hors des bandes fixes, noyés dans du bruit.
+        Core::Params p; p.mode = 2; p.maxReductionDb = 6; p.thresholdDb = 3;
+        auto in = noise ((int) sr * 4, 9, 0.05); const double f[] = { 3517.3, 5341.7, 11234.5 };
+        for (double q : f) { const auto s = sine (q, sr, (int) in.size(), 0.03); for (size_t i = 0; i < in.size(); ++i) in[i] += s[i]; }
+        const auto out = run (p, in, sr); std::string t; bool ok = true;
+        for (double q : f) { const double d = level (out, q, sr) - level (in, q, sr); ok = ok && std::abs (d + 6) < 0.6; t += num (d) + " "; }
+        check (ok, "auto, " + num (sr) + " Hz : 3 pics trouves, " + t + "dB (attendu -6)");
+        check (run (p, in, sr, 1) == out && run (p, in, sr, 777) == out, "auto : resultat independant de la taille de bloc");
+    }
+    {
+        // Du bruit seul ne doit presque rien déclencher, et un pic qui s'arrête doit libérer sa bande.
+        auto used = [] (const Core& c) { int n = 0; for (int i = 0; i < c.getNumBands(); ++i) n += c.getBandFrequency (i) > 0; return n; };
+        Core c; Core::Params p; p.mode = 2; c.setParams (p); c.prepare (48000, 480, 1);
+        auto feed = [&] (Buf b) { int worst = 0; for (size_t i = 0; i + 480 <= b.size(); i += 480) { float* io[] = { &b[i] }; c.process (io, io, 480); worst = std::max (worst, used (c)); } return worst; };
+        const int inNoise = feed (noise (48000 * 20, 11));
+        check (inNoise <= 1, "auto, 20 s de bruit blanc : " + std::to_string (inNoise) + " bande(s) au pire");
+        auto tone = noise (96000, 12, 0.01); const auto s = sine (7123, 48000, 96000, 0.1); for (size_t i = 0; i < tone.size(); ++i) tone[i] += s[i];
+        feed (tone); const int during = used (c); feed (noise (48000 * 6, 13, 0.01));
+        check (during >= 1 && used (c) == 0, "auto : bande prise pendant le pic (" + std::to_string (during) + "), liberee ensuite (" + std::to_string (used (c)) + ")");
+    }
     {
         Core::Params p, q; p.maxReductionDb = 12; q = p; q.delta = true;
         auto in = noise (48000); const auto s = sine (9600, 48000, 48000, 0.05);
@@ -143,7 +165,7 @@ int main()
         l[70000] = std::numeric_limits<float>::quiet_NaN(); rr[90000] = std::numeric_limits<float>::infinity();
         for (int b = 0; b < 6000; ++b)
         {
-            Core::Params p; p.enabled = u (r) > 0.1f; p.mode = u (r) > 0.5f; p.fmin = 1000 + 4000 * u (r); p.fmax = 8000 + 12000 * u (r);
+            Core::Params p; p.enabled = u (r) > 0.1f; p.mode = (int) (b / 50) % 3; p.fmin = 1000 + 4000 * u (r); p.fmax = 8000 + 12000 * u (r);
             p.step = 100 + 300 * u (r); p.qNarrow = 50 + 350 * u (r); p.qWide = 1 + 9 * u (r); p.thresholdDb = -20 + 40 * u (r);
             p.maxReductionDb = 12 * u (r); p.slope = 0.1f + 2.9f * u (r); p.envelopeMs = 5 + 495 * u (r); p.outputGainDb = 0; p.stereoLink = u (r) > 0.5f; p.delta = u (r) > 0.7f;
             c.setParams (p); float* io[] = { &l[(size_t) b * 64], &rr[(size_t) b * 64] }; c.process (io, io, 64);
@@ -151,9 +173,9 @@ int main()
         for (auto* v : { &l, &rr }) for (size_t i = 100000; i < v->size(); ++i) { ok = ok && std::isfinite ((*v)[i]); peak = std::max (peak, std::abs ((*v)[i])); }
         check (ok && peak < 1.5f, "automation aleatoire + NaN/Inf en entree : sortie finie, crete " + num (peak));
     }
-    for (int mode = 0; mode < 3; ++mode)
+    for (int mode = 0; mode < 4; ++mode)
     {
-        Core c; Core::Params p; p.mode = mode > 0; if (mode == 2) { p.fmin = 1000; p.fmax = 20000; p.step = 100; }
+        Core c; Core::Params p; p.mode = mode == 0 ? 0 : mode == 3 ? 2 : 1; if (mode == 2) { p.fmin = 1000; p.fmax = 20000; p.step = 100; }
         c.setParams (p); c.prepare (48000, 128, 2);
         auto l = noise (480000), r = noise (480000, 2);
         const auto t0 = std::chrono::steady_clock::now();

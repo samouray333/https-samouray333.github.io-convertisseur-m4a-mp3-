@@ -12,8 +12,8 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
 
     struct Def { const char *id, *name, *suffix, *tip; };
     static const Def defs[] = {
-        { "fmin",         "Freq min",      " Hz", "Borne basse du peigne (mode Peigne)" },
-        { "fmax",         "Freq max",      " Hz", "Borne haute du peigne (mode Peigne)" },
+        { "fmin",         "Freq min",      " Hz", "Fréquence la plus basse traitée (modes Peigne et Auto)" },
+        { "fmax",         "Freq max",      " Hz", "Fréquence la plus haute traitée (modes Peigne et Auto)" },
         { "step",         "Step",          " Hz", "Écart entre deux bandes du peigne (mode Peigne)" },
         { "qNarrow",      "Q narrow",      "",    "Finesse du filtre de détection : plus haut = plus étroit" },
         { "qWide",        "Q wide",        "",    "Largeur de la zone de référence autour de chaque bande" },
@@ -41,7 +41,8 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
                Group { fr ("Détection"),        { 3, 4, 5, 6 }, {} },
                Group { fr ("Réduction"),        { 7, 8, 9 }, {} } };
 
-    mode.addItemList ({ fr ("10 bandes préréglées"), "Peigne complet" }, 1);
+    mode.addItemList ({ fr ("10 bandes préréglées"), "Peigne complet", fr ("Auto (cherche les pics)") }, 1);
+    mode.onChange = [this] { chooseMode(); };
     mode.setTitle ("Mode");
     addAndMakeVisible (mode);
     addAndMakeVisible (enable);
@@ -53,7 +54,6 @@ DynamicNotchEditor::DynamicNotchEditor (DynamicNotchProcessor& p)
     deltaButton.setTooltip (fr ("Fait entendre uniquement ce que le traitement enlève"));
     linkButton.setTooltip (fr ("Applique la même réduction à gauche et à droite"));
     abButton.setTooltip (fr ("Compare deux réglages : A et B"));
-    modeAttachment   = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "mode", mode);
     enableAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "enable", enable);
     deltaAttachment  = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "delta", deltaButton);
     linkAttachment   = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "stereoLink", linkButton);
@@ -77,13 +77,34 @@ DynamicNotchEditor::~DynamicNotchEditor()
 
 void DynamicNotchEditor::timerCallback()
 {
-    const bool comb = proc.getCoreParams().mode == 1;
+    const int current = proc.getCoreParams().mode;
+    if (! mode.isPopupActive())
+        mode.setSelectedId (current + 1, dontSendNotification);
+
     for (size_t i = 0; i < 3; ++i)
     {
+        const bool comb = current == 1 || (current == DynamicNotchCore::modeAuto && i < 2);   // Step : peigne seul
         knobs[i].slider.setEnabled (comb);
         knobs[i].slider.setAlpha (comb ? 1.0f : 0.35f);
         knobs[i].label.setAlpha (comb ? 1.0f : 0.35f);
     }
+}
+
+void DynamicNotchEditor::chooseMode()
+{
+    auto set = [this] (const char* id, bool on)
+    {
+        auto* p = proc.apvts.getParameter (id);
+        if ((p->getValue() > 0.5f) == on)
+            return;
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (on ? 1.0f : 0.0f);
+        p->endChangeGesture();
+    };
+    const int choice = mode.getSelectedId() - 1;
+    set ("autoDetect", choice == DynamicNotchCore::modeAuto);
+    if (choice != DynamicNotchCore::modeAuto)
+        set ("mode", choice == 1);
 }
 
 void DynamicNotchEditor::toggleAB()

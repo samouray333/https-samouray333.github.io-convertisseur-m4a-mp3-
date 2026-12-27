@@ -150,10 +150,14 @@ void SpectrumDisplay::paint (Graphics& g)
 
     const auto& core = proc.getCore();
     const int n = core.getNumBands();
-    const float width = n > 100 ? 2.0f : n > 20 ? 4.0f : 9.0f;
+    bool anyBand = false;
+    for (int i = 0; i < n; ++i)
+        anyBand = anyBand || core.getBandFrequency (i) > 0.0f;
+    const float width = p.mode == DynamicNotchCore::modeAuto ? 6.0f : n > 100 ? 2.0f : n > 20 ? 4.0f : 9.0f;
     g.setColour ((p.enabled ? theme::accent : theme::dim).withAlpha (0.8f));
     for (int i = 0; i < n; ++i)
-        g.fillRect (Rectangle<float> (xFor (core.getBandFrequency (i)) - width * 0.5f, area.getY(), width,
+        if (core.getBandFrequency (i) >= minHz)          // 0 = emplacement libre du mode Auto
+            g.fillRect (Rectangle<float> (xFor (core.getBandFrequency (i)) - width * 0.5f, area.getY(), width,
                                       jmax (2.0f, barHeight * jlimit (0.0f, 1.0f, shown[(size_t) i] / scale))));
 
     auto legend = getLocalBounds().toFloat().reduced (12.0f, 6.0f).removeFromTop (18.0f);
@@ -172,6 +176,8 @@ void SpectrumDisplay::paint (Graphics& g)
     g.setColour (theme::dim);
     if (n == 0)
         g.drawText (fr ("Lancez la lecture pour voir la réduction par bande"), area, Justification::centred);
+    else if (p.enabled && p.mode == DynamicNotchCore::modeAuto && ! anyBand)
+        g.drawText (fr ("Aucun pic à corriger pour l'instant"), area.withHeight (area.getHeight() * 0.25f), Justification::centred);
     else if (! p.enabled)
         g.drawText (fr ("Traitement désactivé"), area, Justification::centred);
 }

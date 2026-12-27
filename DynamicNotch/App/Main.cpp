@@ -6,7 +6,7 @@ using theme::fr;
 /*  Ligne de commande (sans interface) :
       DynamicNotch.exe fichier.wav                        ouvre le fichier
       DynamicNotch.exe --render entree sortie.wav [options]
-          --comb  --bits 16|24|32  --max dB  --threshold dB  --slope x  --q-narrow x  --q-wide x
+          --auto  --comb  --bits 16|24|32  --max dB  --threshold dB  --slope x  --q-narrow x  --q-wide x
           --envelope ms  --fmin Hz  --fmax Hz  --step Hz  --gain dB  --link  --log rapport.txt
       DynamicNotch.exe --screenshot image.png [fichier]   capture de l'interface (tests)  */
 class DynamicNotchApplication : public JUCEApplication
@@ -90,7 +90,7 @@ private:
         OfflineRenderer::Result r;
 
         DynamicNotchCore::Params p;
-        p.mode = args.contains ("--comb") ? 1 : 0;
+        p.mode = args.contains ("--auto") ? DynamicNotchCore::modeAuto : args.contains ("--comb") ? 1 : 0;
         p.stereoLink = args.contains ("--link");
         const std::pair<const char*, float*> numbers[] = {
             { "--max", &p.maxReductionDb }, { "--threshold", &p.thresholdDb }, { "--slope", &p.slope },

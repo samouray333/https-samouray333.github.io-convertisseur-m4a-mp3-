@@ -2,6 +2,7 @@
 #include <array>
 #include <atomic>
 #include <stddef.h>
+#include "PeakFinder.h"
 
 /** Atténuation adaptative de pics spectraux étroits. DSP pur, sans dépendance JUCE.
 
@@ -25,7 +26,7 @@ public:
         float maxReductionDb  = 3.0f;
         float slope           = 1.0f;
         float envelopeMs      = 50.0f;
-        int   mode            = 0;       // 0 = 10 bandes, 1 = peigne
+        int   mode            = 0;       // 0 = 10 bandes, 1 = peigne, 2 = auto
         float fmin            = 3000.0f;
         float fmax            = 15800.0f;
         float step            = 200.0f;
@@ -41,9 +42,16 @@ public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset();
     void setParams (const Params& p);
+
+    /** Repart de zéro côté son, mais garde les pics déjà repérés (mode auto).
+        Permet à un export de traiter le fichier dès la première seconde. */
+    void restartKeepingPeaks();
     void process (const float* const* in, float* const* out, int numSamples);
 
+    static constexpr int modeAuto = 2;
+
     // Lecture pour l'affichage, depuis n'importe quel thread.
+    /** Fréquence 0 = emplacement libre (mode auto). */
     int   getNumBands() const               { return shownBands.load (std::memory_order_relaxed); }
     float getBandFrequency (int i) const    { return shownFreq[(size_t) i].load (std::memory_order_relaxed); }
     float getBandReductionDb (int i) const  { return shownRed[(size_t) i].load (std::memory_order_relaxed); }
@@ -60,6 +68,9 @@ private:
 
     static Params sanitise (Params p);
     void rebuildBands();
+    void updateOverlap();
+    void designBand (size_t i);
+    void placeAutoBands();
     void updateGains();
     void clearBands (int first, int last);
     void publishMeters (bool active);
@@ -74,7 +85,9 @@ private:
     double deltaMix = 0.0;                 // fondu vers l'écoute du retiré
     double gain = 1.0, gainTarget = 1.0, gainCoef = 0.0;
 
-    Lane freq {}, invOverlap {};
+    Lane freq {}, invOverlap {}, warped {};
+    std::array<int, PeakFinder::maxPeaks> weakFor {};     // analyses consécutives sans pic
+    PeakFinder finder;
     Coefs narrow, wide;
     std::array<Channel, maxChannels> channels;
 

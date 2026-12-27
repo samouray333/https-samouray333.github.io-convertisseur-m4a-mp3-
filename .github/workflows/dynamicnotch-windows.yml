@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          g++ -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover tests/CoreTests.cpp Source/DynamicNotchCore.cpp -o /tmp/coretests
+          g++ -std=c++17 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover tests/CoreTests.cpp Source/DynamicNotchCore.cpp Source/PeakFinder.cpp -o /tmp/coretests
           /tmp/coretests
 
   windows:
@@ -102,6 +102,10 @@ jobs:
           Get-Content log.txt
           python tests/check_render.py check "$PWD\essai.wav" "$PWD\sortie 16.wav"
           if ($LASTEXITCODE) { throw "resultat audio incorrect" }
+          if (Run $app "--render `"$PWD\essai.wav`" `"$PWD\auto.wav`" --auto --bits 16 --max 6 --log `"$PWD\log.txt`"") { Get-Content log.txt; throw "traitement auto en echec" }
+          Get-Content log.txt
+          python tests/check_render.py check "$PWD\essai.wav" "$PWD\auto.wav" auto
+          if ($LASTEXITCODE) { throw "resultat audio incorrect (auto)" }
           if (Run $app "--screenshot `"$PWD\dist\capture.png`" `"$PWD\essai.wav`"") { throw "interface en echec" }
 
           if (Run "$env:ProgramFiles\DynamicNotch\Desinstaller.exe" "/S _?=$env:ProgramFiles\DynamicNotch") { throw "desinstallation en echec" }

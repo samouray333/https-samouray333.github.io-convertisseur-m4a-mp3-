@@ -86,15 +86,15 @@ t += [Paragraph("3. L'application, pas à pas", H1)] + picture("app.png", "L'app
  "<b>Écouter l'original</b> : compare avec le son de départ. Ce bouton n'a aucun effet sur l'export.",
  "<b>Exporter</b> : choisissez 16, 24 ou 32 bits flottant, puis le nom du fichier. L'original n'est jamais modifié.") + picture("exp.png", "Le bilan affiché après un export", 12) + [
  Paragraph("Si la crête dépasse 0 dBFS, le bilan vous prévient : baissez Output Gain et recommencez. Le bouton <b>Audio</b> sert à choisir la carte son.", P)]
-t += [Paragraph("4. Le plugin dans un DAW", H1)] + picture("plug.png", "Le plugin, avec les mêmes réglages que l'application", 14) + bullets(
+t += [Paragraph("4. Le plugin dans un DAW", H1)] + picture("plug.png", "Le plugin en mode Auto, pendant l'écoute du retiré : seuls les deux sifflements sortent", 14) + bullets(
  "<b>FL Studio</b> : Options, Manage plugins, Find installed plugins. Cherchez DynamicNotch, puis ajoutez-le sur une piste du Mixer.",
  "<b>REAPER</b> : bouton FX de la piste, Add, VST3, DynamicNotch. S'il manque : Preferences, VST, Re-scan.",
  "<b>Cubase, Ableton Live</b> : relancez l'analyse des plugins si besoin, puis insérez-le comme un effet.") + [
  Paragraph("Tous les réglages sont automatisables et enregistrés avec le projet. Le plugin n'ajoute aucune latence. Évitez d'en empiler plusieurs sur la même piste.", P)]
 t += [Paragraph("5. Les réglages", H1)] + table(["Réglage", "Défaut", "Effet"], [
  ["Enable", "activé", "Active ou coupe le traitement."],
- ["Mode", "10 bandes", "10 fréquences préréglées (3200 à 14600 Hz), ou Peigne complet entre Freq min et Freq max."],
- ["Freq min, Freq max, Step", "3000, 15800, 200 Hz", "Étendue et espacement du peigne. Sans effet en mode 10 bandes."],
+ ["Mode", "10 bandes", "<b>10 bandes</b> : fréquences préréglées, de 3200 à 14600 Hz. <b>Peigne</b> : bandes régulières entre Freq min et Freq max. <b>Auto</b> : cherche les pics entre Freq min et Freq max."],
+ ["Freq min, Freq max, Step", "3000, 15800, 200 Hz", "Étendue traitée (Peigne et Auto) et espacement du peigne."],
  ["Q narrow", "200", "Finesse des filtres. Plus haut : plus étroit."],
  ["Q wide", "2", "Largeur de la zone servant de référence."],
  ["Threshold", "0 dB", "Dépassement nécessaire avant d'agir. Plus haut : plus sélectif."],
@@ -105,21 +105,24 @@ t += [Paragraph("5. Les réglages", H1)] + table(["Réglage", "Défaut", "Effet"
  ["Stéréo liée", "non", "Même réduction à gauche et à droite : l'image stéréo reste stable."],
  ["Écouter le retiré", "non", "Fait entendre seulement ce qui est enlevé. Sans effet sur l'export de l'application, mais à couper avant un rendu dans un DAW."]], [4.2, 3.4, 9.4]) + [
  Paragraph("Méthode conseillée", H2)] + steps(
- "Choisissez le préréglage <b>Sélectif</b> (Threshold à 3 dB).",
+ "Choisissez le préréglage <b>Auto</b> : il trouve les pics lui-même et laisse le reste tranquille.",
  "Activez <b>Écouter le retiré</b> : vous devez entendre le défaut, pas la musique. Sinon, montez Threshold.",
  "Montez Max reduction jusqu'à ce que le défaut disparaisse, puis redescendez un peu.",
- "Si le défaut n'est pas sur les 10 bandes, passez en Peigne complet.",
+ "Si une longue note aiguë est prise pour un défaut, resserrez Freq min et Freq max autour du vrai problème.",
  "Comparez avec l'original à volume égal, au casque.") + [
  Paragraph("Préréglages et comparaison A/B", H2),
- Paragraph("Le bouton <b>Préréglages</b> propose six réglages d'usine et permet d'enregistrer les vôtres, dans Documents\\DynamicNotch\\Presets. Ils sont communs au plugin et à l'application, et se partagent comme de simples fichiers. Le bouton <b>A</b> bascule vers un second réglage <b>B</b>, puis revient.", P),
- Paragraph("Pourquoi 3 dB ? Sur un bruit rose avec trois sifflements ajoutés, nous avons mesuré la réduction moyenne :", P)] + table(
+ Paragraph("Le bouton <b>Préréglages</b> propose huit réglages d'usine et permet d'enregistrer les vôtres, dans Documents\\DynamicNotch\\Presets. Ils sont communs au plugin et à l'application, et se partagent comme de simples fichiers. Le bouton <b>A</b> bascule vers un second réglage <b>B</b>, puis revient.", P),
+ Paragraph("Ce que fait le mode Auto", H2),
+ Paragraph("Il analyse le son en continu et n'agit que sur les pics étroits qui durent. Il lui faut environ une demi-seconde pour les repérer en lecture ou dans un DAW. À l'export, l'application écoute d'abord le début du fichier, donc le défaut est traité dès le départ. Essai sur une musique de synthèse avec deux sifflements ajoutés (5317 et 11873 Hz) :", P)] + table(
+ ["Mode (Threshold 3 dB, Max 6 dB)", "Sifflement 5317 Hz", "Sifflement 11873 Hz"], [["Auto", "-5,5 dB", "-4,4 dB"], ["Peigne complet", "0 dB (raté)", "0 dB (raté)"]], [7, 5, 5]) + [
+ Paragraph("Pourquoi 3 dB ? En mode 10 bandes, sur un bruit rose avec trois sifflements ajoutés, nous avons mesuré la réduction moyenne :", P)] + table(
  ["Threshold", "Sur les sifflements", "Ailleurs (à ne pas toucher)"], [
  ["0 dB (défaut)", "-3,0 dB", "-1,1 à -1,4 dB"], ["3 dB", "-2,1 à -2,8 dB", "moins de 0,1 dB"], ["6 dB", "-0,2 à -0,5 dB", "0 dB"]], [5, 6, 6])
 t += [Paragraph("6. Raccourcis et fichiers", H1)] + table(["Touche", "Action"], [
  ["Ctrl + O", "Ouvrir un fichier"], ["Espace", "Lecture ou pause"], ["O", "Écouter l'original ou le son traité"], ["Ctrl + E", "Exporter"]], [5, 12]) + [
  Paragraph("Les exports vont dans le dossier que vous choisissez (le dernier utilisé est proposé). Les réglages de l'application sont gardés dans %APPDATA%\\DynamicNotch.", P)]
 t += [Paragraph("7. Questions fréquentes", H1)]
-for q, a in [("Je n'entends pas de différence.", "C'est normal si votre son n'a pas de pic aux fréquences surveillées. Regardez les barres : si elles ne bougent pas, il n'y a rien à corriger ou le peigne serait plus adapté."),
+for q, a in [("Je n'entends pas de différence.", "C'est normal si votre son n'a pas de pic aux fréquences surveillées. Regardez les barres : si elles ne bougent pas, il n'y a rien à corriger ou il faut essayer le mode Auto."),
  ("Le son devient terne ou creux.", "Montez Threshold ou baissez Max reduction. Une note utile qui tombe pile sur une bande est réduite elle aussi."),
  ("Le plugin n'apparaît pas.", "Vérifiez que DynamicNotch.vst3 est dans C:\\Program Files\\Common Files\\VST3, puis relancez l'analyse des plugins. Il faut un DAW 64 bits."),
  ("Aucun son dans l'application.", "Cliquez sur Audio et choisissez votre carte son. L'export marche même sans sortie audio."),
@@ -130,7 +133,8 @@ build(f"DynamicNotch_Tuto_v{VERSION}.pdf", "Tuto", "Mode d'emploi de l'applicati
 # ----------------------------------------------------------- Améliorations
 groups = [
  ("Fonctionnalités", [
-  ("Détection automatique des fréquences", "Analyser le fichier et proposer les bandes à traiter, au lieu d'une liste fixe. C'est le plus gros gain : les 10 bandes actuelles ne conviennent pas à tous les sons.", "Gros chantier", "Haute"),
+  ("Résonances larges", "Lisser aussi les bosses plus larges (voix nasillarde, cymbales dures), pas seulement les pics étroits.", "Gros chantier", "Haute"),
+  ("Verrouiller les pics trouvés", "Figer les bandes trouvées par le mode Auto pour les régler une à une.", "Moyen", "Haute"),
   ("Bandes personnalisées", "Ajouter, déplacer ou couper une bande à la souris sur le spectre.", "Moyen", "Haute"),
   ("Écoute d'une seule bande", "Isoler une bande pour vérifier qu'elle vise bien le défaut.", "Facile", "Moyenne"),
   ("Export FLAC et MP3", "FLAC est simple. MP3 demande un encodeur externe.", "Facile", "Basse")]),
@@ -148,10 +152,11 @@ groups = [
   ("Format CLAP", "Utile pour FL Studio, REAPER et Bitwig.", "Moyen", "Basse"),
   ("Licence JUCE", "Obligatoire pour vendre en code fermé : la version actuelle est en AGPLv3, donc à code ouvert.", "Facile", "Haute si vente")])]
 a = [Paragraph("Où en est la version " + VERSION, H1),
- Paragraph("Le traitement, le plugin, l'application et l'installateur sont complets. Le plugin passe pluginval au niveau 10, le plus strict. Pour rivaliser avec un produit comme soothe2 (oeksound), il manque surtout la détection automatique des résonances. La 1.1 a ajouté le spectre, l'écoute du retiré, les préréglages, la comparaison A/B, la stéréo liée et l'export de plusieurs fichiers.", P),
+ Paragraph("Le traitement, le plugin, l'application et l'installateur sont complets. Le plugin passe pluginval au niveau 10, le plus strict. Pour rivaliser avec un produit comme soothe2 (oeksound), il manque surtout la réduction de résonances larges et mouvantes. La 1.2 a ajouté le mode Auto, qui trouve lui-même les pics étroits. La 1.1 avait ajouté le spectre, l'écoute du retiré, les préréglages, la comparaison A/B, la stéréo liée et l'export de plusieurs fichiers.", P),
  Paragraph("Limites actuelles", H1)] + bullets(
  "Le traitement est soustractif : une note utile sur une bande est réduite comme un défaut.",
- "Les fréquences surveillées sont fixes. Un défaut situé entre deux bandes n'est pas corrigé.",
+ "Le mode Auto vise les pics étroits et stables. Une longue note aiguë tenue peut être prise pour un défaut.",
+ "En lecture et dans un DAW, il lui faut environ une demi-seconde pour repérer un nouveau pic.",
  "Avec Threshold à 0 dB (défaut du cahier des charges), un son sans défaut perd en moyenne 1 dB sur les bandes. 3 dB est plus sélectif.",
  "Il reste toujours un résidu mesurable : l'outil atténue, il n'efface pas.",
  "Non testé : lecture sur une vraie carte son et utilisation dans un vrai DAW.")
@@ -162,6 +167,6 @@ for g, items in groups:
         n += 1; rows.append([str(n), name, diff, prio])
         a.append(KeepTogether([Paragraph(f"{n}. {name}", H2), Paragraph(f"{desc}<br/><font color='#5a6272'>Difficulté : {diff.lower()}. Priorité : {prio.lower()}.</font>", P)]))
 a += [Paragraph("Récapitulatif", H1)] + table(["N°", "Amélioration", "Difficulté", "Priorité"], rows, [1.2, 8.4, 3.7, 3.7])
-a += [Paragraph("Proposition pour la version 1.2", H1)] + bullets("Bandes personnalisées à la souris.", "Écoute d'une seule bande.", "Annuler, rétablir et lecture en boucle.", "Corrections issues de vos essais dans FL Studio.") + [
- Paragraph("La détection automatique mérite sa propre version (2.0) : elle change le cœur du traitement.", P)]
+a += [Paragraph("Proposition pour la version 1.3", H1)] + bullets("Verrouiller et ajuster à la souris les pics trouvés.", "Écoute d'une seule bande.", "Annuler, rétablir et lecture en boucle.", "Corrections issues de vos essais dans FL Studio.") + [
+ Paragraph("Les résonances larges méritent leur propre version (2.0) : elles demandent un autre moteur de traitement.", P)]
 build(f"DynamicNotch_Ameliorations_v{VERSION}.pdf", "Améliorations", "Limites actuelles et pistes pour la suite", a)

@@ -58,7 +58,7 @@ private:
     struct RawParams
     {
         std::atomic<float> *enable, *outputGain, *mode, *fmin, *fmax, *step, *qNarrow, *qWide,
-                           *threshold, *maxReduction, *slope, *envelopeMs, *stereoLink, *delta;
+                           *threshold, *maxReduction, *slope, *envelopeMs, *stereoLink, *delta, *autoDetect;
     } raw;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicNotchProcessor)

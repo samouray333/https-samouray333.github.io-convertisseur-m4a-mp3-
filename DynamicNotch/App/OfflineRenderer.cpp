@@ -1,5 +1,6 @@
 #include "OfflineRenderer.h"
 #include "Theme.h"
+#include <map>
 
 using namespace juce;
 using theme::fr;
@@ -48,7 +49,21 @@ OfflineRenderer::Result OfflineRenderer::render (AudioFormatManager& formats, co
     core.prepare (reader->sampleRate, blockSize, r.channels);
 
     AudioBuffer<float> buffer (r.channels, blockSize);
-    std::vector<double> sums ((size_t) core.getNumBands(), 0.0);
+    std::map<int, double> sums;                    // fréquence -> somme des réductions
+
+    if (params.mode == DynamicNotchCore::modeAuto)
+    {
+        // Première écoute de 3 s : les pics présents dès le début sont traités dès le début.
+        const auto listen = jmin (reader->lengthInSamples, (int64) (3.0 * reader->sampleRate));
+        for (int64 pos = 0; pos < listen; pos += blockSize)
+        {
+            const int n = (int) jmin ((int64) blockSize, listen - pos);
+            if (! reader->read (buffer.getArrayOfWritePointers(), r.channels, pos, n))
+                return fail (fr ("Erreur de lecture du fichier d'origine."));
+            core.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), n);
+        }
+        core.restartKeepingPeaks();
+    }
     Random random (1);
     float peak = 0.0f;
     int64 blocks = 0;
@@ -62,8 +77,11 @@ OfflineRenderer::Result OfflineRenderer::render (AudioFormatManager& formats, co
         core.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), n);
         peak = jmax (peak, buffer.getMagnitude (0, n));
 
-        for (size_t i = 0; i < sums.size(); ++i)
-            sums[i] += core.getBandReductionDb ((int) i);
+        // En mode Auto, une bande suit son pic : on regroupe par tranches de 50 Hz.
+        const int grid = params.mode == DynamicNotchCore::modeAuto ? 50 : 1;
+        for (int i = 0; i < core.getNumBands(); ++i)
+            if (const float f = core.getBandFrequency (i); f > 0.0f)
+                sums[roundToInt (f / (float) grid) * grid] += core.getBandReductionDb (i);
 
         if (bits == 16)                            // dither TPDF, 1 LSB
             for (int ch = 0; ch < r.channels; ++ch)
@@ -85,7 +103,7 @@ OfflineRenderer::Result OfflineRenderer::render (AudioFormatManager& formats, co
         return fail (fr ("Impossible de remplacer le fichier de sortie (ouvert dans un autre logiciel ?)."));
 
     r.peakDb = Decibels::gainToDecibels (peak, -200.0f);
-    for (size_t i = 0; i < sums.size(); ++i)
-        r.bands.push_back ({ core.getBandFrequency ((int) i), sums[i] / (double) jmax ((int64) 1, blocks) });
+    for (auto& [freq, sum] : sums)
+        r.bands.push_back ({ (float) freq, sum / (double) jmax ((int64) 1, blocks) });
     return r;
 }
