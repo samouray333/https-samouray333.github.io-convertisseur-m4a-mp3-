@@ -79,7 +79,9 @@ jobs:
           Copy-Item $exe, LICENCES.txt portable/DynamicNotch
           Copy-Item $vst portable/DynamicNotch -Recurse
           Compress-Archive portable/DynamicNotch "dist/DynamicNotch-Portable-$v.zip"
-          git archive --format=zip --prefix=DynamicNotch/ -o "dist/DynamicNotch-Source-$v.zip" HEAD:DynamicNotch
+          # Depuis la racine : lancé dans un sous-dossier, git archive produit un zip vide
+          git -C .. archive --format=zip -o "$root/dist/DynamicNotch-Source-$v.zip" HEAD DynamicNotch .github/workflows/dynamicnotch-windows.yml
+          if ($LASTEXITCODE -or (Get-Item "dist/DynamicNotch-Source-$v.zip").Length -lt 100KB) { throw "archive source vide" }
           Copy-Item docs/*.pdf dist -ErrorAction SilentlyContinue
           Get-ChildItem dist | Format-Table Name, Length
 
@@ -123,6 +125,7 @@ jobs:
             DynamicNotch/dist/*.exe
             DynamicNotch/dist/*.zip
             DynamicNotch/dist/*.pdf
+            DynamicNotch/dist/capture.png
           body: |
             **DynamicNotch ${{ steps.ver.outputs.version }}** : plugin VST3 et application Windows (64 bits) qui atténuent les pics spectraux étroits.
 
