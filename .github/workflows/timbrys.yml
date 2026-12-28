@@ -1,0 +1,57 @@
+name: Timbrys
+on:
+  push:
+    branches: [claude/optimistic-ptolemy-flislg]
+    paths: ['timbrys/**', '.github/workflows/timbrys.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    defaults: { run: { shell: bash, working-directory: timbrys } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B D:/b -G "Visual Studio 17 2022" -A x64
+      - run: cmake --build D:/b --config Release --parallel
+      - name: Tests du moteur
+        run: D:/b/TimbrysTests_artefacts/Release/TimbrysTests.exe interface.png
+      - name: pluginval
+        run: |
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip && 7z x -y pv.zip > /dev/null
+          ./pluginval.exe --strictness-level 10 --validate-in-process --validate "$(cygpath -wa D:/b/Timbrys_artefacts/Release/VST3/Timbrys.vst3)"
+      - name: Installeur
+        run: |
+          mkdir dist && cp -r D:/b/Timbrys_artefacts/Release/VST3/Timbrys.vst3 dist/ && cp D:/b/Timbrys_artefacts/Release/Standalone/Timbrys.exe dist/
+          [ -f "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis -y --no-progress
+          "/c/Program Files (x86)/NSIS/makensis.exe" installer.nsi
+      - name: Essai installation et désinstallation
+        shell: pwsh
+        run: |
+          Start-Process .\Timbrys-Installeur-Windows.exe /S -Wait
+          $v = "$env:CommonProgramFiles\VST3\Timbrys.vst3"; $a = "$env:ProgramFiles\Echo Matras\Timbrys"
+          if (!(Test-Path $v) -or !(Test-Path "$a\Timbrys.exe")) { throw "installation incomplete" }
+          $p = Start-Process "$a\Timbrys.exe" -PassThru; Start-Sleep 6; if ($p.HasExited) { throw "l'appli s'est fermee" }; Stop-Process -Id $p.Id; Start-Sleep 1
+          Start-Process "$a\Desinstaller.exe" "/S _?=$a" -Wait
+          if ((Test-Path $v) -or (Test-Path "$a\Timbrys.exe")) { throw "desinstallation incomplete" }
+      - uses: actions/upload-artifact@v4
+        with: { name: Timbrys-Windows, path: "timbrys/Timbrys-Installeur-Windows.exe\ntimbrys/dist\ntimbrys/interface.png\ntimbrys/interface-simple.png" }
+  mac:
+    runs-on: macos-latest
+    defaults: { run: { working-directory: timbrys } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel 4
+      - run: build/TimbrysTests_artefacts/Release/TimbrysTests interface.png
+      - name: Signature locale, pluginval et auval
+        run: |
+          mkdir dist; cp -R build/Timbrys_artefacts/Release/VST3/Timbrys.vst3 build/Timbrys_artefacts/Release/AU/Timbrys.component build/Timbrys_artefacts/Release/Standalone/Timbrys.app dist/
+          for f in dist/*; do codesign --force --deep -s - "$f"; done
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip && unzip -q pv.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --validate dist/Timbrys.vst3
+          mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R dist/Timbrys.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true; sleep 3; auval -v aufx Tmbr Echm
+          cp README.md dist/; ditto -c -k dist Timbrys-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: Timbrys-Mac, path: timbrys/Timbrys-Mac.zip }
